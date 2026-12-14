@@ -14,7 +14,7 @@
   color-scheme: dark;
   --page: #0e151d; --surface: #16212c; --surface-2: #1c2935; --line: rgba(255,255,255,.08);
   --ink: #e8eef2; --ink-2: #93a4b3; --accent: #f2b134; --accent-ink: #1a1204;
-  --st-up: #2a4c52; --st-down: #ff5a4e; --st-decom: #3a4652;
+  --st-up: #2a4c52; --st-down: #ff5a4e; --st-decom: #3a4652; --st-partial: #f2b134;
   --st-asleep: #b18cff; --day1: #6f8293; --ok-ink: #7fd6b4;
 }
 /* Day shift: warm paper, deep ink. */
@@ -22,7 +22,7 @@
   color-scheme: light;
   --page: #f4f1ea; --surface: #fffdf8; --surface-2: #f7f3ea; --line: rgba(20,30,40,.10);
   --ink: #1d2630; --ink-2: #5d6b78; --accent: #b4660a; --accent-ink: #fff;
-  --st-up: #c4ddd8; --st-down: #d63a2f; --st-decom: #9c9486;
+  --st-up: #c4ddd8; --st-down: #d63a2f; --st-decom: #9c9486; --st-partial: #c98a00;
   --st-asleep: #7a4fd6; --day1: #9aa6b1; --ok-ink: #1d7a55;
 }
 * { box-sizing: border-box; }
@@ -51,7 +51,8 @@ button.chip[aria-pressed="true"] { background: var(--accent); color: var(--accen
 .note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent);
   border-radius: 12px; padding: 16px 20px; margin: 12px 0 20px; font-size: 15px; }
 .note .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); font-weight: 700; }
-.note p { margin: 4px 0 0; }
+.note ul { margin: 6px 0 0; padding-left: 20px; }
+.note li { margin: 3px 0; }
 
 /* Tiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 28px; }
@@ -104,6 +105,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .vline.minor { opacity: .18; }
 .pinbox { position: absolute; border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
 .pinned-bar { font-size: 12.5px; margin-bottom: 8px; }
+.filter-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.flabel { font-size: 12px; color: var(--ink-2); width: 52px; align-self: center; }
 .plot canvas { background: color-mix(in srgb, var(--ink) 3%, transparent); border-radius: 4px; }
 
 /* Sleeping */
@@ -122,15 +125,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .spark .xl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-2); margin-top: 2px; }
 .spark-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--ink-2); margin-top: 6px; }
 .spark-legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; border-radius: 1px; }
-.how { font-size: 13px; color: var(--ink-2); padding: 12px 16px; margin-bottom: 12px; }
-.how b { color: var(--ink); }
 
-/* Notes */
-.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-.notes .card { padding: 14px 16px; font-size: 13px; }
-.notes h3 { font-size: 13.5px; margin: 0 0 6px; }
-.notes ul { margin: 0; padding-left: 18px; color: var(--ink-2); }
-.notes li b { color: var(--ink); }
 
 /* Tooltip */
 #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface-2); color: var(--ink);
@@ -169,7 +164,15 @@ const $ = s => document.querySelector(s);
 const fmt = (n, d = 0) => n == null ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const NIGHT_FROM = 486;   // last night = 8 Dec 22:00 IST (16:30 UTC) to the end of the feed, 9 Dec 05:30 IST
-let D = {}, feedStart, pinned = null, incFilter = 'unplanned';
+let D = {}, feedStart, pinned = null, incFilter = 'unplanned', vendor = 'ALL', statusF = 'ALL';
+// Map status filter: which cells to list
+const STATUS = {
+  ALL: ['All cells', c => true],
+  down: ['Went down', c => c.status.includes('3')],
+  asleep: ['Asleep', c => !!D.asleep[c.cell_id]],
+  partial: ['Partly up', c => c.status.includes('2')],
+  decom: ['Decommissioned', c => !!c.decommissioned_at],
+};
 
 // interval index -> IST Date parts
 function ist(i) { return new Date(feedStart.getTime() + (i * 5 + 330) * 60000); }
@@ -217,9 +220,14 @@ function render() {
   $('#app').innerHTML = `
   <div class="note">
     <div class="label">What the next shift needs to know</div>
-    <p>Last night (8 Dec 22:00 → 9 Dec 05:30) had ${lnText}${lnP.length ? ` and ${lnP.length} planned works (${lnP.map(i => i.ticket).join(', ')}) that stayed inside their windows` : ''}.
-    Over the two days, <b>${unplanned.length} unplanned incidents</b>; the longest was ${worst.site_id} (${worst.cells.length} cell${worst.cells.length > 1 ? 's' : ''}, ${dur(worst.duration_min)}).
-    <b>${sleepers.length} cells looked healthy but carried nothing</b> on 8 Dec: ${sleepers.join(', ')}. They woke up on their own, so check them for a repeat.</p>
+    <ul>
+      <li>Last night (8 Dec 22:00 → 9 Dec 05:30) had ${lnText}.</li>
+      ${lnP.length ? `<li>${lnP.length} planned works last night (${lnP.map(i => i.ticket).join(', ')}) stayed inside their windows.</li>` : ''}
+      <li>Over the two days: <b>${unplanned.length} unplanned incidents</b>.</li>
+      <li>Longest outage: <b>${worst.site_id}</b> (${worst.cells.length} cell${worst.cells.length > 1 ? 's' : ''}, ${dur(worst.duration_min)}).</li>
+      <li><b>${sleepers.length} cells looked healthy but carried nothing</b> on 8 Dec: ${sleepers.join(', ')}.</li>
+      <li>They woke up on their own, so check them for a repeat.</li>
+    </ul>
   </div>
 
   <div class="tiles">
@@ -228,16 +236,15 @@ function render() {
     <div class="tile"><div class="k">Unplanned incidents</div><div class="v" style="color:var(--st-down)">${S.incidents_unplanned}</div>
       <div class="s">+ ${S.incidents_planned} planned · ${S.incident_min_down_intervals}+ down slots in a row</div></div>
     <div class="tile"><div class="k">Sleeping cells</div><div class="v" style="color:var(--st-asleep)">${sleepers.length}</div>
-      <div class="s">available, but no users when normally busy</div></div>
+      <div class="s">on 8 Dec</div></div>
     <div class="tile"><div class="k">Mean PRB utilisation</div><div class="v">${fmt(S.prb_avg_network, 2)}<small>%</small></div>
-      <div class="s">CHARLIE sends 0–1: scaled ×100</div></div>
+      <div class="s">all clean readings</div></div>
     <div class="tile"><div class="k">Clean readings</div><div class="v">${fmt(S.clean_readings)}</div>
       <div class="s">${fmt(P.missing)} missing · ${fmt(P.down_intervals)} down slots</div></div>
   </div>
 
   <section id="incidents">
     <div class="sec-head"><h2>What broke</h2>
-      <span class="muted">Sites with ${S.incident_min_down_intervals}+ down slots in a row. Overlapping cells on one site count once. Click a row to see it on the map.</span>
       <div class="spacer"></div>
       <div class="filters" id="inc-filters">
         ${[['unplanned', `Unplanned ${unplanned.length}`], ['night', `Last night ${lastNight.length}`], ['planned', `Planned ${S.incidents_planned}`], ['all', `All ${inc.length}`]]
@@ -253,15 +260,24 @@ function render() {
 
   <section id="map-sec">
     <div class="sec-head"><h2>Cells over time</h2>
-      <span class="muted">All ${D.cells.length} cells. Each row is a cell, read left to right through the two days. Hover for details.</span>
     </div>
     <div class="card map-card">
+      <div class="filter-rows">
+        <div class="filters"><span class="flabel">Show</span>
+          ${Object.entries(STATUS).map(([k, [t, f]]) => `<button class="chip" data-status="${k}" aria-pressed="${k === statusF}">${t} (${D.cells.filter(c => f(c) && (vendor === 'ALL' || c.vendor === vendor)).length})</button>`).join('')}
+        </div>
+        <div class="filters"><span class="flabel">Vendor</span>
+          ${['ALL', 'ALPHA', 'BRAVO', 'CHARLIE'].map(v => `<button class="chip" data-vendor="${v}" aria-pressed="${v === vendor}">${v === 'ALL'
+            ? 'All' : v} (${D.cells.filter(c => (v === 'ALL' || c.vendor === v) && STATUS[statusF][1](c)).length})</button>`).join('')}
+        </div>
+      </div>
       <div class="legend">
         <span><i style="background:var(--st-up)"></i>Working</span>
         <span><i style="background:var(--st-down)"></i>Down</span>
-        <span><i style="background:var(--st-asleep)"></i>Asleep (on, but no users)</span>
+        <span><i style="background:var(--st-asleep)"></i>Asleep</span>
+        ${statusF === 'partial' ? '<span><i style="background:var(--st-partial)"></i>Partly up</span>' : ''}
         <span><i class="empty"></i>No report</span>
-        <span><i style="background:var(--st-decom)"></i>Switched off for good</span>
+        <span><i style="background:var(--st-decom)"></i>Decommissioned</span>
       </div>
       <div class="pinned-bar" id="pinned"></div>
       <div class="axis" id="axis"></div>
@@ -270,32 +286,13 @@ function render() {
   </section>
 
   <section id="sleep-sec">
-    <div class="sec-head"><h2>Sleeping cells</h2><span class="muted">Cells that said “I’m on” but served nobody, at a time they are normally busy.</span></div>
-    <div class="card how">
-      <b>How a cell is flagged:</b> on 8 Dec the cell is available but has <b>0 users and under 1 MB</b> per 5 minutes,
-      while at the <b>same time on 7 Dec</b> it was busy (5+ users or 50+ MB), for <b>30 minutes or more</b> in a row.
-      Comparing a cell with itself at the same time of day means cells that are quiet every night are never flagged.
-      No other cell has even one such 30-minute stretch.
-    </div>
+    <div class="sec-head"><h2>Sleeping cells</h2></div>
     <div class="sleep-grid" id="sleepers"></div>
-  </section>
-
-  <section>
-    <div class="sec-head"><h2>Notes on the data</h2></div>
-    <div class="notes">
-      <div class="card"><h3>Data dictionary was wrong about PRB</h3><ul>
-        <li>The dictionary says BRAVO sends PRB as 0–1. In the data, <b>CHARLIE</b> sends 0–1 and BRAVO sends 0–100.</li>
-        <li>We trust the data: CHARLIE ×100. Mean PRB is 42% on all three vendors.</li></ul></div>
-      <div class="card"><h3>Two clocks</h3><ul>
-        <li>Readings are UTC; maintenance windows are <b>IST</b> (UTC+5:30). Windows are converted before the planned check.</li>
-        <li>Approved windows with no outage: ${D.maintenance.filter(w => !inc.some(i => i.ticket === w.ticket)).map(w => w.site_id).join(', ')}.</li></ul></div>
-      <div class="card"><h3>Change request</h3><ul>
-        <li>${P.late_rows ? `<b>${P.late_rows}</b> rows more than 2 h late were merged without re-reading the feed: ${P.late_filled_gaps} filled gaps, ${P.late_replaced} replaced readings.` : 'Late rows not applied yet: run <span class="mono">python pipeline.py --late kpi_late.csv</span>.'}</li>
-        <li>Incidents now need <b>${S.incident_min_down_intervals}</b> down slots in a row (was 2).</li></ul></div>
-    </div>
   </section>`;
 
   document.querySelectorAll('#inc-filters button').forEach(b => b.onclick = () => { incFilter = b.dataset.f; render(); });
+  document.querySelectorAll('[data-vendor]').forEach(b => b.onclick = () => { vendor = b.dataset.vendor; pinned = null; render(); });
+  document.querySelectorAll('[data-status]').forEach(b => b.onclick = () => { statusF = b.dataset.status; pinned = null; render(); });
   renderIncidents(lastNight);
   renderMap();
   renderSleepers();
@@ -322,13 +319,14 @@ function renderIncidents(lastNight) {
     pin({ id: i.id, cells: i.cells, a: i.start_idx, b: i.end_idx, label: `${i.id} · ${i.site_id} · ${dayhm(i.start_idx)}–${hm(i.end_idx + 1)} IST` });
   });
   const quiet = D.maintenance.filter(w => !D.incidents.some(i => i.ticket === w.ticket));
-  $('#quiet').innerHTML = `Approved windows where nothing went down (approved ≠ work done): `
+  $('#quiet').innerHTML = `Approved windows with no outage: `
     + quiet.map(w => `<span class="mono">${w.site_id}</span> <span class="muted">(${w.ticket}, ${w.start_ist.slice(8, 10)} Dec ${w.start_ist.slice(11)}–${w.end_ist.slice(11)})</span>`).join(', ');
 }
 
 // Jump to a cell's row on the map and outline the problem. The list order never changes.
 function pin(p) {
   pinned = p;
+  if (!p.cells.some(id => visible(D.byId[id]))) { vendor = 'ALL'; statusF = 'ALL'; }   // make sure the row is visible
   render();
   $('#map-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -345,7 +343,11 @@ function problemCells() {
 
 function mapRows() {
   const bad = problemCells(), badIds = new Set(bad.map(c => c.cell_id));
-  return [...bad, ...D.cells.filter(c => !badIds.has(c.cell_id)).sort((a, b) => a.cell_id.localeCompare(b.cell_id))];
+  return [...bad, ...D.cells.filter(c => !badIds.has(c.cell_id)).sort((a, b) => a.cell_id.localeCompare(b.cell_id))].filter(visible);
+}
+
+function visible(c) {
+  return (vendor === 'ALL' || c.vendor === vendor) && STATUS[statusF][1](c);
 }
 
 function renderMap() {
@@ -360,10 +362,10 @@ function renderMap() {
     const st = c.status[i], s = D.asleep[c.cell_id];
     if (st === '0') return null;
     if (s && i >= s.start_idx && i <= s.end_idx) return '--st-asleep';
-    return { 1: '--st-up', 2: '--st-up', 3: '--st-down', 4: '--st-decom' }[st];
+    return { 1: '--st-up', 2: statusF === 'partial' ? '--st-partial' : '--st-up', 3: '--st-down', 4: '--st-decom' }[st];
   };
   const pal = {};
-  for (const v of ['--st-up', '--st-down', '--st-asleep', '--st-decom']) pal[v] = css(v);
+  for (const v of ['--st-up', '--st-down', '--st-asleep', '--st-decom', '--st-partial']) pal[v] = css(v);
   rows.forEach((c, r) => {
     for (let i = 0; i < N;) {                 // draw runs of the same colour as one block
       const k = colour(c, i);
@@ -391,9 +393,7 @@ function renderMap() {
     map.insertAdjacentHTML('beforeend', `<div class="vline${m ? ' minor' : ''}" style="left:${100 * i / N}%"></div>`);
   }
   $('#axis').innerHTML = ax;
-  const n = problemCells().length;
-  $('#pinned').innerHTML = `<span class="muted">The ${n} cells that went down or fell asleep are at the top, in the order their trouble started.
-    Scroll down for the other ${rows.length - n}, which worked normally. Click an incident or a sleeping cell to jump to its row.</span>`;
+  $('#pinned').innerHTML = `<b>${rows.length} ${statusF === 'ALL' ? '' : STATUS[statusF][0].toLowerCase() + ' '}${vendor === 'ALL' ? '' : vendor + ' '}cells</b>`;
   let firstRow = null;
   if (pinned) {                              // outline the problem on each of its cells' own rows
     rows.forEach((c, r) => {

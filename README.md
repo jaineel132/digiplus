@@ -18,13 +18,18 @@ python test_rules.py                     # hand-made checks for R1 to R7 and the
 
 ## Console (`web/index.html`, served by `server.py`)
 No login and no build step: plain HTML, CSS and JavaScript, served by Python's built-in HTTP server.
-- **Handover note**: a plain-English summary of what the next shift needs to know (last night, the longest outage, sleeping cells), written from the data.
+- **Handover note**: plain-English bullets for the next shift (last night, the longest outage, sleeping cells), written from the data.
 - **Tiles**: traffic, unplanned/planned incidents, sleeping cells, mean PRB, clean readings.
 - **What broke**: an incidents table with filters (unplanned, last night, planned, all), planned tickets, and approved windows where nothing happened. Click a row to jump to that site's rows on the map, with the outage outlined.
 - **Cells over time (the map)**: one row per cell, one column per 5 minutes.
   - All 480 cells are shown as labelled rows in a scrolling box.
   - The 54 cells that went down or fell asleep come first, in the order their trouble started, so they read as a timeline. The other 426 follow by name.
-  - Only three colours carry meaning: working, down and asleep. "Partly up" is not down by R4, so it is drawn as working. A missing row is left empty, and decommissioned cells are grey.
+  - Filters, combinable, with live counts:
+    - **Show**: all cells (480), went down (65, any down slot), asleep (6), partly up (380), decommissioned (6)
+    - **Vendor**: ALPHA, BRAVO, CHARLIE
+  - Only three colours carry meaning by default: working, down and asleep. A missing row is left empty.
+  - "Partly up" (`avail_sec` from 1 to 299: 794 slots on 380 cells, at most 7 per cell) is not down by R4, so it is drawn as working. Only under the "Partly up" filter is it shown in amber.
+  - Decommissioned cells (6, from `cells.csv` `status`/`decommissioned_at`) are grey after their decommission time.
   - Hover shows time (IST and UTC), status, traffic, users and PRB.
 - **Sleeping cells**: one card per suspect. It shows the evidence (users, traffic and PRB, yesterday → today) and a chart of 8 Dec against the same time on 7 Dec, with the sleep shaded.
 - Night (dark) and day (light) themes. The status colours were checked for colour-blind separation in both.
