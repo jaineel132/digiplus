@@ -10,6 +10,20 @@ The data files (`kpi_5min.csv`, `cells.csv`, `maintenance.csv`) sit next to the 
 python pipeline.py --workers 4      # writes out/results.json and prints a summary
 ```
 Options: `--workers N` (default 4), `--data <folder with the csvs>`, `--out <file>`.
+```
+python test_rules.py                # hand-made checks for R1 to R7
+```
+
+## Incidents (R5, R6)
+- A cell incident is a run of 2 or more `avail_sec == 0` intervals in a row. A missing row breaks a run; it is not down.
+- Runs on the same site that overlap in time are one incident. Runs that only touch end-to-start are not merged ("overlap" is read strictly).
+- An incident is **planned** only if it lies fully inside a maintenance window for its site, after converting the window from IST to UTC. Anything sticking out of a window, even slightly, is unplanned.
+- An approved window with no outage creates nothing ("approved does not mean the work happened").
+
+**Result: 30 incidents, 25 unplanned and 5 planned.**
+- The 5 planned ones are MH2144, MH2949 and MH5131 (night of 7 to 8 Dec IST), and MH5246 and MH2298 (night of 8 to 9 Dec IST).
+- 4 approved windows saw no outage: MH9966, MH6824, MH4486 and MH6352.
+- Last night (night of 8 to 9 Dec IST, the end of the feed): one unplanned incident, MH6779-1, 01:05 to 01:55 IST, alongside the two planned windows.
 
 ## How the pipeline works
 - The main process reads `kpi_5min.csv` one line at a time, like a live feed. It never loads the file into memory.

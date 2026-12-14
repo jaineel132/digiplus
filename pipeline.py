@@ -6,6 +6,8 @@ import argparse, csv, json, os, time
 from datetime import datetime, timezone
 from multiprocessing import Process, Queue
 
+import detect
+
 FEED_START = datetime(2026, 12, 7, tzinfo=timezone.utc)
 N = 576                    # 48 h of 5-minute intervals
 DAY2 = 288                 # first interval of day 2
@@ -128,7 +130,7 @@ def run(data, workers):
     return meta, series, stats
 
 
-def build(meta, series, stats):
+def build(meta, series, stats, maintenance):
     """Turn per-cell series into the results document."""
     total = [0, 0]                 # bytes day 1, day 2
     prb_sum = prb_n = readings = missing = down = restarts = 0
@@ -168,7 +170,13 @@ def build(meta, series, stats):
         'traffic_gb_day2': round(total[1] / 1e9, 3),
         'prb_avg_network': round(prb_sum / prb_n, 2),
     }
-    return {'summary': summary, 'pipeline': stats, 'cells': cells_out,
+    windows = detect.load_windows(maintenance, FEED_START)
+    incs = detect.incidents({c['cell_id']: c['status'] for c in cells_out},
+                            {c['cell_id']: c['site_id'] for c in cells_out}, windows, FEED_START)
+    summary.update(incidents_total=len(incs),
+                   incidents_unplanned=sum(not i['planned'] for i in incs),
+                   incidents_planned=sum(i['planned'] for i in incs))
+    return {'summary': summary, 'pipeline': stats, 'incidents': incs, 'maintenance': windows, 'cells': cells_out,
             'feed_start': FEED_START.isoformat(), 'intervals': N, 'day2_start': DAY2}
 
 
@@ -179,7 +187,9 @@ if __name__ == '__main__':
     ap.add_argument('--out', default='out/results.json')
     a = ap.parse_args()
     meta, series, stats = run(a.data, a.workers)
-    doc = build(meta, series, stats)
+    with open(os.path.join(a.data, 'maintenance.csv'), newline='') as f:
+        maintenance = list(csv.DictReader(f))
+    doc = build(meta, series, stats, maintenance)
     os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
     with open(a.out, 'w') as f:
         json.dump(doc, f, separators=(',', ':'))
