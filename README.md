@@ -12,8 +12,28 @@ python pipeline.py --late kpi_late.csv   # change request: patch the saved state
 ```
 Options: `--workers N` (default 4), `--data <folder with the csvs>`, `--out <file>`.
 ```
-python test_rules.py                # hand-made checks for R1 to R7
+python server.py                         # console on http://localhost:8000 (reads out/results.json)
+python test_rules.py                     # hand-made checks for R1 to R7 and the change request
 ```
+
+## Console (`web/index.html`, served by `server.py`)
+No login and no build step: plain HTML, CSS and JavaScript, served by Python's built-in HTTP server.
+- **Handover note**: a plain-English summary of what the next shift needs to know (last night, the longest outage, sleeping cells), written from the data.
+- **Tiles**: traffic, unplanned/planned incidents, sleeping cells, mean PRB, clean readings.
+- **What broke**: an incidents table with filters (unplanned, last night, planned, all), planned tickets, and approved windows where nothing happened. Click a row to pin that site to the top of the map.
+- **Map**: 480 cells × 576 intervals. Up, partly up, down, asleep, no report and decommissioned each have a colour. Sort by problems first or by site, filter by vendor, and hover for time (IST and UTC), status, traffic, users and PRB.
+- **Sleeping cells**: one card per suspect. It shows the evidence (users, traffic and PRB, yesterday → today) and a chart of 8 Dec against the same time on 7 Dec, with the sleep shaded.
+- Night (dark) and day (light) themes. The status colours were checked for colour-blind separation in both.
+- Times are shown in IST, because the NOC and the maintenance tickets use it; the tooltip also gives UTC.
+
+**API**: every response carries `"handover_ref": "NOC-2601"`, including errors.
+
+| Endpoint | Returns |
+|---|---|
+| `/api/summary` | answers, pipeline stats, maintenance windows |
+| `/api/incidents` | incidents with cells, times, planned/ticket |
+| `/api/sleeping` | sleeping-cell suspects with evidence |
+| `/api/cells` | per-cell 576-slot status, traffic, users, PRB (feeds the map) |
 
 ## Change request (late rows + 3-in-a-row)
 **What changed**
@@ -118,7 +138,12 @@ How sure: no other cell has even one 30-minute stretch like this. Loosening the 
 Side check: the CHARLIE suspect shows 2% PRB while asleep, the same as the ALPHA suspects. That confirms the ×100 fix.
 
 ## What I cut
-_(filled in at the end)_
+- **No database and no framework.** Results are one JSON file, re-read on each API call. That is fine for 480 cells; a real feed would need a store.
+- **The day-2 sleeping baseline is one day (day 1, same slot).** With more history, I would use the median of the same slot over several days.
+- **The map has no table twin.** Its values are reachable by hover, and the incidents and sleeping cells it shows are in tables and cards.
+- **No live push.** The pipeline runs as a batch over the file; the console shows its last output (refresh after a re-run).
+- **The reader is single-threaded**, so speed stops growing after 2 workers. The next step would be to split the file by byte range into several readers.
+- **`out/state.pkl` is a pickle.** It is fine as a local checkpoint, but it should not be loaded from someone you don't trust.
 
 ## Speed (rows per second)
 | Workers | Rows/s |
