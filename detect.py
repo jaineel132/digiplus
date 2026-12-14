@@ -3,17 +3,19 @@ from datetime import datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DOWN = '3'
+MIN_DOWN = 3   # R5 after the change request (was 2)
 
 
-def down_runs(status):
-    """Runs of 2+ consecutive DOWN intervals -> [(first_idx, last_idx)]. A missing row breaks a run (R4)."""
+def down_runs(status, min_down=None):
+    """Runs of MIN_DOWN+ consecutive DOWN intervals -> [(first_idx, last_idx)]. A missing row breaks a run (R4)."""
+    min_down = min_down or MIN_DOWN
     runs, start = [], None
     for i, s in enumerate(status + '0'):      # sentinel closes a run at the end
         if s == DOWN:
             if start is None:
                 start = i
         elif start is not None:
-            if i - start >= 2:                # R5: 2 or more in a row
+            if i - start >= min_down:         # R5
                 runs.append((start, i - 1))
             start = None
     return runs

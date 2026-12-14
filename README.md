@@ -7,20 +7,51 @@ Python 3.13, standard library only. No packages to install.
 ## How to run
 The data files (`kpi_5min.csv`, `cells.csv`, `maintenance.csv`) sit next to the code.
 ```
-python pipeline.py --workers 4      # writes out/results.json and prints a summary
+python pipeline.py --workers 4           # full run: writes out/results.json and saves clean state to out/state.pkl
+python pipeline.py --late kpi_late.csv   # change request: patch the saved state with the late rows (no re-read)
 ```
 Options: `--workers N` (default 4), `--data <folder with the csvs>`, `--out <file>`.
 ```
 python test_rules.py                # hand-made checks for R1 to R7
 ```
 
+## Change request (late rows + 3-in-a-row)
+**What changed**
+1. `kpi_late.csv`: 92 rows held by an offline collector, all more than 2 hours late. They break R2, so the stream would drop them as "too late". R1 still applies.
+2. An incident now needs **3** down intervals in a row, not 2.
+
+**How it is done without re-reading the feed**
+- A full run saves its clean readings to `out/state.pkl`: per cell and interval, the winning `ingest_seq`, the raw byte counter, PRB, users and status.
+- `--late` loads that state and merges each late row by R1:
+  - It fills a gap if the slot is empty.
+  - It replaces the reading if its `ingest_seq` is higher.
+  - Otherwise it is ignored.
+- Only the 32 touched cells get their traffic recomputed. A filled gap or replaced counter changes the delta of the next reading, so the cell's whole series is recomputed, which is cheap.
+- Incidents and sleeping cells are then rebuilt from the patched state.
+- Applying the same file twice changes nothing.
+- Patch time: about 5 ms, against about 0.4 s for the full stream.
+- The 3-in-a-row rule is one constant, `detect.MIN_DOWN = 3`.
+
+**Effect**
+
+| | Before | Rule 3 only | Rule 3 + late rows |
+|---|---|---|---|
+| Clean readings | 272,791 | 272,791 | 272,857 (66 gaps filled, 26 replaced) |
+| Total traffic GB | 70,516.78 | 70,516.78 | **70,519.14** |
+| Incidents (unplanned / planned) | 30 (25 / 5) | 25 (20 / 5) | 26 (**21** / 5) |
+| Sleeping cells | 6 | 6 | 6 (unchanged) |
+
+- The 3-in-a-row rule removes the five 10-minute incidents: MH7368, MH6233, MH4070, MH3309 and MH3466.
+- The late rows reveal one new **unplanned** incident: all 3 cells of **MH8147**, 8 Dec 09:20 to 09:50 IST. Before, it was hidden behind missing rows; MH8147 had the most gaps in the feed.
+- An independent from-scratch recount (both files, deduplicated by R1, no streaming) gives the same numbers.
+
 ## Incidents (R5, R6)
-- A cell incident is a run of 2 or more `avail_sec == 0` intervals in a row. A missing row breaks a run; it is not down.
+- A cell incident is a run of 3 or more (2 before the change request) `avail_sec == 0` intervals in a row. A missing row breaks a run; it is not down.
 - Runs on the same site that overlap in time are one incident. Runs that only touch end-to-start are not merged ("overlap" is read strictly).
 - An incident is **planned** only if it lies fully inside a maintenance window for its site, after converting the window from IST to UTC. Anything sticking out of a window, even slightly, is unplanned.
 - An approved window with no outage creates nothing ("approved does not mean the work happened").
 
-**Result: 30 incidents, 25 unplanned and 5 planned.**
+**Result before the change request (2 in a row): 30 incidents, 25 unplanned and 5 planned.** After it: 26, 21 unplanned and 5 planned (see above).
 - The 5 planned ones are MH2144, MH2949 and MH5131 (night of 7 to 8 Dec IST), and MH5246 and MH2298 (night of 8 to 9 Dec IST).
 - 4 approved windows saw no outage: MH9966, MH6824, MH4486 and MH6352.
 - Last night (night of 8 to 9 Dec IST, the end of the feed): one unplanned incident, MH6779-1, 01:05 to 01:55 IST, alongside the two planned windows.

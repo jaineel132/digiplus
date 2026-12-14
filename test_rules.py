@@ -13,19 +13,22 @@ def ts(i):
 
 
 def test_down_runs():
+    assert detect.MIN_DOWN == 3                           # change request: 3 in a row (was 2)
     assert detect.down_runs('1311') == []                 # a single red square is not an incident
-    assert detect.down_runs('13311') == [(1, 2)]
-    assert detect.down_runs('13031') == []                # missing row is not down and breaks the run
-    assert detect.down_runs('2133') == [(2, 3)]           # run at the very end; partial (2) is not down
+    assert detect.down_runs('13311') == []                # 2 in a row is no longer enough
+    assert detect.down_runs('13311', 2) == [(1, 2)]       # ...but was under the old rule
+    assert detect.down_runs('133311') == [(1, 3)]
+    assert detect.down_runs('133033') == []               # missing row is not down and breaks the run
+    assert detect.down_runs('21333') == [(2, 4)]          # run at the very end; partial (2) is not down
 
 
 def test_site_merge_and_planned():
     site = {'S-1': 'S', 'S-2': 'S', 'T-1': 'T'}
-    # S-1 down 1-2, S-2 down 2-4: overlap -> one incident for site S. T-1 separate site.
-    incs = detect.incidents({'S-1': '1331111', 'S-2': '1133311', 'T-1': '1133111'}, site, [], S)
-    assert [(i['site_id'], i['start_idx'], i['end_idx'], len(i['cells'])) for i in incs] == [('S', 1, 4, 2), ('T', 2, 3, 1)]
+    # S-1 down 1-3, S-2 down 3-5: overlap -> one incident for site S. T-1 separate site.
+    incs = detect.incidents({'S-1': '13331111', 'S-2': '11133311', 'T-1': '11333111'}, site, [], S)
+    assert [(i['site_id'], i['start_idx'], i['end_idx'], len(i['cells'])) for i in incs] == [('S', 1, 5, 2), ('T', 2, 4, 1)]
     # Same site, no overlap -> two incidents.
-    assert len(detect.incidents({'S-1': '1331111', 'S-2': '1111331'}, site, [], S)) == 2
+    assert len(detect.incidents({'S-1': '13331111', 'S-2': '11111333'}, site, [], S)) == 2
     # Planned only if fully inside a window of the same site. Incident covers minutes 5..25.
     w = lambda site, a, b: {'ticket': 'C', 'site_id': site, 'activity': '', 'start_ist': '', 'end_ist': '', 'start_min': a, 'end_min': b}
     one = {'S-1': '1333311'}
@@ -89,6 +92,19 @@ def test_pipeline_rules():
             assert a['vol'][40] == 100                       # 500 - 400
             doc = P.build(meta, series, stats, [])
             assert doc['summary']['incidents_total'] == 0   # one down interval is not an incident
+
+        # Change request: rows more than 2 h late, merged into the saved series (no re-read of the feed).
+        with open(os.path.join(d, 'late.csv'), 'w') as f:
+            f.write('ingest_seq,ts,cell_id,dl_bytes_total,prb_util,rrc_conn,drop_calls,call_attempts,avail_sec\n')
+            f.write(f'20,{ts(2)},A-1,2000,5,0,0,0,300\n')    # fills the gap at interval 2
+            f.write(f'21,{ts(4)},A-1,3000,5,0,0,0,300\n')    # replaces interval 4 (seq 21 > 5): no restart now
+            f.write(f'3,{ts(1)},A-1,999,5,0,0,0,300\n')      # seq 3 < kept seq 4: ignored (R1)
+        st = P.apply_late(series, {'A-1': 'ALPHA', 'B-1': 'CHARLIE'}, os.path.join(d, 'late.csv'))
+        assert (st['late_filled_gaps'], st['late_replaced'], st['late_ignored']) == (1, 1, 1)
+        a = series['A-1']
+        assert a['vol'][:5] == [0, 600, 400, 500, 500]       # 2000-1600, 2500-2000, 3000-2500
+        assert a['vol'][40] == 500 and a['restarts'] == 1    # 500 < 3000: the restart moved to interval 40
+        assert a['status'][2] == P.UP
 
 
 if __name__ == '__main__':
