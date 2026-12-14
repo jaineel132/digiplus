@@ -42,6 +42,23 @@ def test_ist_windows():
     assert (w['start_min'], w['end_min']) == (0, 60)      # 05:30 IST is 00:00 UTC
 
 
+def test_sleeping():
+    D = 12                                                # pretend a "day" is 12 slots
+    def cell(cid, status, mb, rrc):
+        return {'cell_id': cid, 'site_id': cid[:-2], 'vendor': 'ALPHA', 'status': status,
+                'vol_mb': mb, 'rrc': rrc, 'prb': [2.0] * len(status)}
+    busy, idle = ([500.0] * D, [80] * D), ([0.0] * D, [0] * D)
+    sleeper = cell('S-1', '1' * 24, busy[0] + idle[0], busy[1] + idle[1])             # busy yesterday, empty today
+    night = cell('N-1', '1' * 24, idle[0] + idle[0], idle[1] + idle[1])               # quiet both days: not asleep
+    down = cell('D-1', '1' * 12 + '3' * 12, busy[0] + idle[0], busy[1] + idle[1])     # off, not asleep
+    short = cell('T-1', '1' * 24, busy[0] + [0.0] * 5 + [500.0] * 7, busy[1] + [0] * 5 + [80] * 7)  # only 25 min
+    gap = cell('G-1', '1' * 5 + '0' + '1' * 18, busy[0] + idle[0], busy[1] + idle[1])  # yesterday missing a slot
+    got = {s['cell_id']: s for s in detect.sleeping([sleeper, night, down, short, gap], D, S)}
+    assert sorted(got) == ['G-1', 'S-1']
+    assert got['S-1']['duration_min'] == 60 and got['S-1']['evidence']['users_yesterday_avg'] == 80
+    assert got['G-1']['runs'] == 1 and got['G-1']['duration_min'] == 60   # the gap did not split the sleep
+
+
 def test_pipeline_rules():
     cells = 'cell_id,site_id,cluster,vendor,band_mhz,status,decommissioned_at\nA-1,A,C,ALPHA,700,active,\nB-1,B,C,CHARLIE,700,active,\n'
     rows = [  # ingest_seq, interval, cell, bytes, prb, avail

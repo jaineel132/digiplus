@@ -25,14 +25,14 @@ def idx_of(ts):
 
 def worker(q, out, vendors):
     """Owns a fixed set of cells. Dedups, waits for late rows, then finalises in time order."""
-    buf = {}     # cell -> {idx: (seq, bytes, prb, avail)}   only the last ~2 h
+    buf = {}     # cell -> {idx: (seq, bytes, prb, avail, rrc)}   only the last ~2 h
     cells = {}   # cell -> finalised series
     stats = {'duplicates': 0, 'too_late': 0, 'out_of_range': 0}
 
     def finalize(cell, upto):
         b, s = buf[cell], cells[cell]
         for i in sorted(k for k in b if k < upto):
-            _, by, prb, av = b.pop(i)
+            _, by, prb, av, rrc = b.pop(i)
             prev = s['last']
             if prev is None:
                 vol = 0                       # R3: first reading counts as zero
@@ -44,20 +44,21 @@ def worker(q, out, vendors):
             s['last'] = by
             s['vol'][i] = vol
             s['prb'][i] = prb
+            s['rrc'][i] = rrc
             s['status'][i] = DOWN if av == 0 else PARTIAL if av < 300 else UP  # R4
             s['done'] = i
 
     while (msg := q.get()) is not None:
         wm, rows = msg
         for i, line in rows:
-            seq, _, cell, by, prb, _, _, _, av = line.split(',')
+            seq, _, cell, by, prb, rrc, _, _, av = line.split(',')
             if not 0 <= i < N:
                 stats['out_of_range'] += 1
                 continue
             if cell not in cells:
                 buf[cell] = {}
                 cells[cell] = {'last': None, 'done': -1, 'restarts': 0,
-                               'vol': [None] * N, 'prb': [None] * N, 'status': bytearray(N)}
+                               'vol': [None] * N, 'prb': [None] * N, 'rrc': [None] * N, 'status': bytearray(N)}
             if i <= cells[cell]['done']:      # older than R2 allows: already finalised
                 stats['too_late'] += 1
                 continue
@@ -68,7 +69,7 @@ def worker(q, out, vendors):
                 if seq < b[i][0]:             # R1: highest ingest_seq wins
                     continue
             p = float(prb) * (100 if vendors[cell] in RATIO_VENDORS else 1) if prb else None
-            b[i] = (seq, int(by), p, int(av))
+            b[i] = (seq, int(by), p, int(av), float(rrc))
         for cell in buf:
             finalize(cell, wm - LATE)
     for cell in buf:
@@ -136,7 +137,8 @@ def build(meta, series, stats, maintenance):
     prb_sum = prb_n = readings = missing = down = restarts = 0
     cells_out = []
     for c in meta:
-        s = series.get(c['cell_id']) or {'vol': [None] * N, 'prb': [None] * N, 'status': bytes(N), 'restarts': 0}
+        s = series.get(c['cell_id']) or {'vol': [None] * N, 'prb': [None] * N, 'rrc': [None] * N,
+                                         'status': bytes(N), 'restarts': 0}
         status = bytearray(s['status'])
         decom = idx_of(c['decommissioned_at']) if c['decommissioned_at'] else None
         if decom is not None:
@@ -162,6 +164,7 @@ def build(meta, series, stats, maintenance):
             'prb_avg': round(sum(p) / len(p), 2) if p else None,
             'vol_mb': [None if v is None else round(v / 1e6, 1) for v in s['vol']],
             'prb': [None if v is None else round(v, 1) for v in s['prb']],
+            'rrc': [None if v is None else round(v, 1) for v in s['rrc']],
         })
     stats.update(readings=readings, missing=missing, down_intervals=down, restarts=restarts)
     summary = {
@@ -176,7 +179,10 @@ def build(meta, series, stats, maintenance):
     summary.update(incidents_total=len(incs),
                    incidents_unplanned=sum(not i['planned'] for i in incs),
                    incidents_planned=sum(i['planned'] for i in incs))
-    return {'summary': summary, 'pipeline': stats, 'incidents': incs, 'maintenance': windows, 'cells': cells_out,
+    sleepers = detect.sleeping(cells_out, DAY2, FEED_START)
+    summary.update(clean_readings=readings, sleeping_cells=[s['cell_id'] for s in sleepers])
+    return {'summary': summary, 'pipeline': stats, 'incidents': incs, 'sleeping': sleepers,
+            'maintenance': windows, 'cells': cells_out,
             'feed_start': FEED_START.isoformat(), 'intervals': N, 'day2_start': DAY2}
 
 

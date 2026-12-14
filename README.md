@@ -61,6 +61,31 @@ Following the dictionary would have divided BRAVO's real percentages by 100 and 
 | Missing rows | 2,002 missing readings on 463 active cells | Grey on the map, never "down" |
 | Empty PRB | 1,359 rows | Left out of the average (R7) |
 
+## Sleeping cells (own method, `detect.sleeping`)
+A day-2 slot is **asleep** when:
+- the cell says it is available (`avail_sec > 0`),
+- it serves nobody (0 connected users, under 1 MB), and
+- the **same cell at the same time on day 1** was busy (5 or more users, or 50 MB or more).
+
+A cell is a suspect when it has **30 minutes or more** of such slots in a row.
+- Comparing a cell with itself at the same time of day ignores cells that are quiet every night. About 35 cells sit at 0 users from midnight to about 5 a.m. IST on both days, and none of them is flagged.
+- A missing row, or a day-1 slot with no data, neither breaks nor extends a run.
+- PRB is not used to decide, because a sleeping cell still shows about 2% PRB (control traffic). It is shown as evidence only.
+
+**Result: 6 suspects, all on day 2:**
+
+| Cell | Asleep (IST, 8 Dec) | Users yesterday → today | MB yesterday same time → today |
+|---|---|---|---|
+| MH8697-3 | 13:35 to 18:30 | 86 → 0 | 44,891 → 0 |
+| MH1039-1 | 09:30 to 13:50 | 75 → 0 | 35,114 → 0 |
+| MH1643-3 | 15:40 to 18:15 | 91 → 0 | 24,570 → 0 |
+| MH3397-3 | 12:40 to 15:30 | 48 → 0 | 14,807 → 0 |
+| MH3343-2 | 12:45 to 17:05 | 33 → 0 | 12,678 → 0 |
+| MH2052-2 | 10:10 to 13:40 | 24 → 0 | 6,867 → 0 |
+
+How sure: no other cell has even one 30-minute stretch like this. Loosening the rule (traffic under 10% of yesterday, or users under 20% of yesterday) finds the same 6. Every suspect wakes up afterwards and carries normal traffic again.
+Side check: the CHARLIE suspect shows 2% PRB while asleep, the same as the ALPHA suspects. That confirms the ×100 fix.
+
 ## What I cut
 _(filled in at the end)_
 

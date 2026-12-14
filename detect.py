@@ -72,3 +72,71 @@ def incidents(status_by_cell, site_of, windows, feed_start):
     for n, inc in enumerate(out, 1):
         inc['id'] = f'INC-{n:03d}'
     return out
+
+
+# Sleeping cells: our own method.
+# A day-2 slot is "asleep" when the cell is available (avail_sec > 0) but serves nobody (0 users, < 1 MB),
+# while the SAME cell at the SAME time on day 1 was busy (>= 5 users or >= 50 MB).
+# Comparing a cell with itself at the same time of day ignores cells that are quiet every night.
+# A cell is a suspect when it has a run of >= 6 such slots (30 min). Missing rows do not break a run.
+# ponytail: one day of history as the baseline; with more days, use the median of the same slot over past days.
+MIN_RUN, IDLE_MB, BUSY_RRC, BUSY_MB = 6, 1.0, 5, 50.0
+
+
+def _asleep(c, i, j):
+    """True / False, or None when it can't be judged (today idle but yesterday's slot missing or down)."""
+    now_idle = (c['status'][i] in '12' and c['vol_mb'][i] is not None and c['vol_mb'][i] < IDLE_MB
+                and c['rrc'][i] == 0)
+    if now_idle and c['status'][j] not in '12':
+        return None
+    was_busy = (c['status'][j] in '12' and ((c['rrc'][j] or 0) >= BUSY_RRC or (c['vol_mb'][j] or 0) >= BUSY_MB))
+    return now_idle and was_busy
+
+
+def sleeping(cells, day2, feed_start):
+    """-> suspects with evidence, most traffic lost first."""
+    out = []
+    for c in cells:
+        runs, start, last = [], None, None
+        for i in range(day2, len(c['status'])):
+            if c['status'][i] == '0':                 # missing row: neither breaks nor extends a run
+                continue
+            asleep = _asleep(c, i, i - day2)
+            if asleep is None:                        # no baseline for this slot: neither breaks nor extends
+                continue
+            if asleep:
+                if start is None:
+                    start = i
+                last = i
+            elif start is not None:
+                runs.append((start, last))
+                start = None
+        if start is not None:
+            runs.append((start, last))
+        runs = [r for r in runs if sum(c['status'][k] != '0' for k in range(r[0], r[1] + 1)) >= MIN_RUN]
+        if not runs:
+            continue
+        a, b = max(runs, key=lambda r: r[1] - r[0])
+        now = [k for k in range(a, b + 1) if c['status'][k] != '0']
+        prev = [k - day2 for k in now if c['status'][k - day2] in '12']
+        avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+        start = feed_start + timedelta(minutes=5 * a)
+        end = feed_start + timedelta(minutes=5 * (b + 1))
+        out.append({
+            'cell_id': c['cell_id'], 'site_id': c['site_id'], 'vendor': c['vendor'],
+            'start': start.strftime('%Y-%m-%dT%H:%M:%SZ'), 'end': end.strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'start_ist': start.astimezone(IST).strftime('%Y-%m-%d %H:%M'),
+            'end_ist': end.astimezone(IST).strftime('%Y-%m-%d %H:%M'),
+            'start_idx': a, 'end_idx': b, 'duration_min': 5 * (b + 1 - a), 'runs': len(runs),
+            'evidence': {
+                'avail_sec_avg': 300 if all(c['status'][k] == '1' for k in now) else 'partial',
+                'mb_today': round(sum(c['vol_mb'][k] or 0 for k in now), 1),
+                'mb_yesterday_same_time': round(sum(c['vol_mb'][k] or 0 for k in prev), 1),
+                'users_today_avg': avg([c['rrc'][k] for k in now if c['rrc'][k] is not None]),
+                'users_yesterday_avg': avg([c['rrc'][k] for k in prev if c['rrc'][k] is not None]),
+                'prb_today_avg': avg([c['prb'][k] for k in now if c['prb'][k] is not None]),
+                'prb_yesterday_avg': avg([c['prb'][k] for k in prev if c['prb'][k] is not None]),
+            },
+        })
+    out.sort(key=lambda s: -s['evidence']['mb_yesterday_same_time'])
+    return out
