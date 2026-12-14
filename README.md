@@ -21,7 +21,11 @@ No login and no build step: plain HTML, CSS and JavaScript, served by Python's b
 - **Handover note**: a plain-English summary of what the next shift needs to know (last night, the longest outage, sleeping cells), written from the data.
 - **Tiles**: traffic, unplanned/planned incidents, sleeping cells, mean PRB, clean readings.
 - **What broke**: an incidents table with filters (unplanned, last night, planned, all), planned tickets, and approved windows where nothing happened. Click a row to pin that site to the top of the map.
-- **Map**: 480 cells × 576 intervals. Up, partly up, down, asleep, no report and decommissioned each have a colour. Sort by problems first or by site, filter by vendor, and hover for time (IST and UTC), status, traffic, users and PRB.
+- **Cells over time (the map)**: one row per cell, one column per 5 minutes.
+  - The default view shows the 54 cells that went down or fell asleep, labelled and in the order their trouble started, so it reads as a timeline.
+  - One button switches to all 480 cells.
+  - Only three colours carry meaning: working, down and asleep. "Partly up" is not down by R4, so it is drawn as working. A missing row is left empty, and decommissioned cells are grey.
+  - Hover shows time (IST and UTC), status, traffic, users and PRB.
 - **Sleeping cells**: one card per suspect. It shows the evidence (users, traffic and PRB, yesterday → today) and a chart of 8 Dec against the same time on 7 Dec, with the sleep shaded.
 - Night (dark) and day (light) themes. The status colours were checked for colour-blind separation in both.
 - Times are shown in IST, because the NOC and the maintenance tickets use it; the tooltip also gives UTC.
