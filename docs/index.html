@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOC handover · 7–8 Dec 2026</title>
+<style>
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+/* Night shift: blue-black ink, warm amber accent. Status colours validated for CVD separation. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e151d; --surface: #16212c; --surface-2: #1c2935; --line: rgba(255,255,255,.08);
+  --ink: #e8eef2; --ink-2: #93a4b3; --accent: #f2b134; --accent-ink: #1a1204;
+  --st-up: #2a4c52; --st-down: #ff5a4e; --st-decom: #3a4652; --st-partial: #f2b134;
+  --st-asleep: #b18cff; --day1: #6f8293; --ok-ink: #7fd6b4;
+  --c1: #338ced; --c2: #e76624; --c3: #00a888; --grid: rgba(255,255,255,.07); --axis: rgba(255,255,255,.18);
+}
+/* Day shift: warm paper, deep ink. */
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #f4f1ea; --surface: #fffdf8; --surface-2: #f7f3ea; --line: rgba(20,30,40,.10);
+  --ink: #1d2630; --ink-2: #5d6b78; --accent: #b4660a; --accent-ink: #fff;
+  --st-up: #c4ddd8; --st-down: #d63a2f; --st-decom: #9c9486; --st-partial: #c98a00;
+  --st-asleep: #7a4fd6; --day1: #9aa6b1; --ok-ink: #1d7a55;
+  --c1: #257de0; --c2: #f47230; --c3: #00b894; --grid: rgba(20,30,40,.08); --axis: rgba(20,30,40,.22);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px 64px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--ink-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Header */
+header { display: flex; align-items: center; gap: 16px; padding: 20px 0 8px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; font-weight: 800; font-size: 13px; letter-spacing: .5px; }
+.brand h1 { font-size: 18px; margin: 0; }
+.brand p { margin: 0; color: var(--ink-2); font-size: 12.5px; }
+.spacer { flex: 1; }
+.chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px;
+  padding: 4px 11px; font-size: 12px; white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 600; }
+button.chip { cursor: pointer; font: inherit; font-size: 12px; }
+button.chip:hover { color: var(--ink); }
+button.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+/* Handover note */
+.note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: 12px; padding: 16px 20px; margin: 12px 0 20px; font-size: 15px; }
+.note .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); font-weight: 700; }
+.note ul { margin: 6px 0 0; padding-left: 20px; }
+.note li { margin: 3px 0; }
+
+/* Tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 28px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.tile .k { color: var(--ink-2); font-size: 12.5px; }
+.tile .v { font-size: 28px; font-weight: 700; margin: 2px 0; letter-spacing: -.5px; }
+.tile .v small { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.tile .s { color: var(--ink-2); font-size: 12px; }
+
+/* Charts */
+.charts { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.charts .wide { grid-column: span 1; }
+.chart { padding: 14px 16px 12px; min-width: 0; }
+.chart h3 { margin: 0 0 2px; font-size: 13.5px; }
+.chart .sub { font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart svg text { fill: var(--ink-2); font: 11px var(--font); font-variant-numeric: tabular-nums; }
+.chart svg text.val { fill: var(--ink); font-weight: 600; }
+.chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+.chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.donut-wrap { display: flex; align-items: center; gap: 18px; }
+.donut-legend { font-size: 12.5px; display: grid; gap: 8px; }
+.donut-legend b { font-weight: 600; }
+.donut-legend span { color: var(--ink-2); }
+@media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+
+/* Sections */
+section { margin-top: 36px; }
+.sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.sec-head h2 { font-size: 17px; margin: 0; }
+.sec-head .muted { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Incidents table */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; font-size: 12px; color: var(--ink-2); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.sel { background: var(--surface-2); }
+tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+tbody tr:last-child td { border-bottom: 0; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+.badge.unplanned { color: var(--st-down); background: color-mix(in srgb, var(--st-down) 14%, transparent); }
+.badge.planned { color: var(--ok-ink); background: color-mix(in srgb, var(--ok-ink) 14%, transparent); }
+.durbar { display: flex; align-items: center; gap: 8px; }
+.durbar i { display: block; height: 6px; border-radius: 0 3px 3px 0; background: var(--ink-2); opacity: .55; }
+.night { font-size: 10.5px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+.quiet-windows { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); }
+
+/* Map */
+.map-card { padding: 14px 16px 16px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend i.empty { border: 1px dashed var(--ink-2); }
+.axis { position: relative; height: 30px; margin-left: 96px; font-size: 11px; color: var(--ink-2); }
+.axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; bottom: 2px; }
+.axis span.date { color: var(--ink); font-weight: 600; top: 0; bottom: auto; }
+.map-scroll { max-height: 640px; overflow-y: auto; padding-top: 3px; }
+.map { display: flex; }.labels { width: 96px; flex: none; font: 11.5px var(--mono); color: var(--ink-2); }
+.labels div { white-space: nowrap; padding-right: 8px; }
+.labels div b { color: var(--ink); font-weight: 600; }
+.plot { position: relative; flex: 1; min-width: 0; }
+.plot canvas { display: block; width: 100%; image-rendering: pixelated; cursor: crosshair; }
+.vline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-2); opacity: .55; pointer-events: none; }
+.vline.minor { opacity: .18; }
+.pinbox { position: absolute; border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
+.pinned-bar { font-size: 12.5px; margin-bottom: 8px; }
+.filter-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.flabel { font-size: 12px; color: var(--ink-2); width: 52px; align-self: center; }
+.plot canvas { background: color-mix(in srgb, var(--ink) 3%, transparent); border-radius: 4px; }
+
+/* Sleeping */
+.sleep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(370px, 1fr)); gap: 12px; }
+.sleeper { padding: 14px 16px; }
+.sleeper h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.sleeper .when { color: var(--ink-2); font-size: 12.5px; margin: 2px 0 10px; }
+.zz { color: var(--st-asleep); font-weight: 700; }
+.ev { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.ev div { background: var(--surface-2); border-radius: 8px; padding: 6px 9px; }
+.ev .k { font-size: 11px; color: var(--ink-2); }
+.ev .v { font-size: 13px; font-weight: 600; }
+.ev .v .to { color: var(--st-asleep); }
+.spark { position: relative; }
+.spark svg { display: block; width: 100%; height: 110px; overflow: visible; }
+.spark .xl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-2); margin-top: 2px; }
+.spark-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--ink-2); margin-top: 6px; }
+.spark-legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; border-radius: 1px; }
+
+
+/* Tooltip */
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface-2); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25); display: none; min-width: 170px; }
+#tip .t { font-weight: 700; }
+#tip .row { display: flex; justify-content: space-between; gap: 14px; }
+#tip .row span:first-child { color: var(--ink-2); }
+.err { padding: 40px; text-align: center; color: var(--st-down); }
+footer { margin-top: 40px; color: var(--ink-2); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-mark">NOC</div>
+      <div>
+        <h1>Shift handover</h1>
+        <p id="sub">480 cells · 160 sites</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <span class="chip" id="cr-chip"></span>
+    <span class="chip">ref <b id="ref">…</b></span>
+    <div class="filters" role="group" aria-label="Time zone">
+      <button class="chip" data-tz="IST" aria-pressed="true">IST</button>
+      <button class="chip" data-tz="UTC" aria-pressed="false">UTC</button>
+    </div>
+    <button class="chip" id="theme" title="Switch between night and day theme">☀ Day theme</button>
+  </header>
+
+  <div id="app"><div class="err muted">Loading…</div></div>
+  <footer>Pipeline: <span id="pipe"></span></footer>
+</div>
+<div id="tip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmt = (n, d = 0) => n == null ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const NIGHT_FROM = 486;   // last night = 8 Dec 22:00 IST (16:30 UTC) to the end of the feed, 9 Dec 05:30 IST
+let D = {}, feedStart, pinned = null, incFilter = 'unplanned', vendor = 'ALL', statusF = 'ALL';
+// Map status filter: which cells to list
+const STATUS = {
+  ALL: ['All cells', c => true],
+  down: ['Went down', c => c.status.includes('3')],
+  asleep: ['Asleep', c => !!D.asleep[c.cell_id]],
+  partial: ['Partly up', c => c.status.includes('2')],
+  decom: ['Decommissioned', c => !!c.decommissioned_at],
+};
+
+// Every time on the page goes through these helpers, so the IST/UTC switch changes all of them.
+// The data itself is UTC (readings) and IST (maintenance); the pipeline already compared them on one clock.
+const OFFSET = { IST: 330, UTC: 0 };   // minutes ahead of UTC
+let TZ = 'IST';
+function local(i, tz = TZ) { return new Date(feedStart.getTime() + (i * 5 + OFFSET[tz]) * 60000); }   // interval index -> wall clock
+function hm(i, tz = TZ) { const d = local(i, tz); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+function dayhm(i, tz = TZ) { return local(i, tz).getUTCDate() + ' Dec ' + hm(i, tz); }
+function other(i) { const o = TZ === 'IST' ? 'UTC' : 'IST'; return `${dayhm(i, o)} ${o}`; }
+function dur(min) { const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h ${m ? m + ' min' : ''}` : `${m} min`; }
+
+async function main() {
+  try {
+    const get = p => fetch(p).then(r => r.json());
+    // relative paths: work with the local server and on GitHub Pages (static export)
+    const [s, inc, sl, cells] = await Promise.all(['api/summary.json', 'api/incidents.json', 'api/sleeping.json', 'api/cells.json'].map(get));
+    if (s.error) throw new Error(s.error);
+    D = { ...s, incidents: inc.incidents, sleeping: sl.sleeping, cells: cells.cells };
+    $('#ref').textContent = s.handover_ref;
+  } catch (e) {
+    $('#app').innerHTML = `<div class="err">Could not load data: ${e.message}</div>`;
+    return;
+  }
+  feedStart = new Date(D.feed_start);
+  D.byId = Object.fromEntries(D.cells.map(c => [c.cell_id, c]));
+  D.asleep = {};
+  for (const s of D.sleeping) D.asleep[s.cell_id] = s;
+  render();
+}
+
+function render() {
+  const S = D.summary, P = D.pipeline, inc = D.incidents;
+  $('#sub').textContent = `${D.cells.length} cells · ${new Set(D.cells.map(c => c.site_id)).size} sites · ${dayhm(0)} → ${dayhm(D.intervals)} · times in ${TZ === 'IST' ? 'India time (IST)' : 'UTC'}`;
+  document.querySelectorAll('[data-tz]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tz === TZ));
+  const unplanned = inc.filter(i => !i.planned), lastNight = inc.filter(i => i.end_idx >= NIGHT_FROM);
+  const lnU = lastNight.filter(i => !i.planned), lnP = lastNight.filter(i => i.planned);
+  const worst = [...unplanned].sort((a, b) => b.duration_min - a.duration_min)[0];
+
+  $('#cr-chip').innerHTML = S.late_rows_applied
+    ? `Change request applied · <b>${P.late_rows}</b> late rows · incidents need <b>${S.incident_min_down_intervals}</b> down slots`
+    : `Before change request · incidents need <b>${S.incident_min_down_intervals}</b> down slots`;
+  $('#pipe').textContent = `${fmt(P.rows)} rows streamed with ${P.workers} workers at ${fmt(P.rows_per_sec)} rows/s · `
+    + `${fmt(P.duplicates)} duplicates resolved · ${fmt(P.restarts)} counter restarts`
+    + (P.late_rows ? ` · late rows: ${P.late_filled_gaps} gaps filled, ${P.late_replaced} replaced` : '');
+
+  const lnText = lnU.length
+    ? `<b>${lnU.length} unplanned outage${lnU.length > 1 ? 's' : ''}</b> (${lnU.map(i => `${i.site_id}, ${dur(i.duration_min)} from ${hm(i.start_idx)}`).join('; ')})`
+    : '<b>no unplanned outages</b>';
+  const sleepers = D.sleeping.map(s => s.cell_id);
+
+  $('#app').innerHTML = `
+  <div class="note">
+    <div class="label"></div>
+    <ul>
+      <li>Last night (${dayhm(NIGHT_FROM)} → ${dayhm(D.intervals)} ${TZ}) had ${lnText}.</li>
+      ${lnP.length ? `<li>${lnP.length} planned works last night (${lnP.map(i => i.ticket).join(', ')}) stayed inside their windows.</li>` : ''}
+      <li>Over the two days: <b>${unplanned.length} unplanned incidents</b>.</li>
+      <li>Longest outage: <b>${worst.site_id}</b> (${worst.cells.length} cell${worst.cells.length > 1 ? 's' : ''}, ${dur(worst.duration_min)}).</li>
+      <li><b>${sleepers.length} cells looked healthy but carried nothing</b> on 8 Dec: ${sleepers.join(', ')}.</li>
+      <li>They woke up on their own, so check them for a repeat.</li>
+    </ul>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">Traffic carried, 48 h</div><div class="v">${fmt(S.traffic_gb_total, 2)} <small>GB</small></div>
+      <div class="s">Day 1 ${fmt(S.traffic_gb_day1)} · Day 2 ${fmt(S.traffic_gb_day2)} GB</div></div>
+    <div class="tile"><div class="k">Unplanned incidents</div><div class="v" style="color:var(--st-down)">${S.incidents_unplanned}</div>
+      <div class="s">+ ${S.incidents_planned} planned · ${S.incident_min_down_intervals}+ down slots in a row</div></div>
+    <div class="tile"><div class="k">Sleeping cells</div><div class="v" style="color:var(--st-asleep)">${sleepers.length}</div>
+      <div class="s">on 8 Dec</div></div>
+    <div class="tile"><div class="k">Mean PRB utilisation</div><div class="v">${fmt(S.prb_avg_network, 2)}<small>%</small></div>
+      <div class="s">all clean readings</div></div>
+    <div class="tile"><div class="k">Clean readings</div><div class="v">${fmt(S.clean_readings)}</div>
+      <div class="s">${fmt(P.missing)} missing · ${fmt(P.down_intervals)} down slots</div></div>
+  </div>
+
+  <section>
+    <div class="sec-head"><h2>Network overview</h2></div>
+    <div class="charts">
+      <div class="card chart"><h3>Traffic carried</h3><div class="sub">GB per hour, all cells · shaded: last night</div><div id="ch-traffic"></div></div>
+      <div class="card chart"><h3>Traffic share by vendor</h3><div class="sub">48 h total</div><div id="ch-vendor"></div></div>
+      <div class="card chart"><h3>Incidents by time of day</h3><div class="sub">per 3-hour block, ${TZ}, both days</div><div id="ch-inc"></div></div>
+      <div class="card chart"><h3>Average PRB by band</h3><div class="sub">% utilisation, all clean readings</div><div id="ch-prb"></div></div>
+    </div>
+  </section>
+
+  <section id="incidents">
+    <div class="sec-head"><h2>What broke</h2>
+      <div class="spacer"></div>
+      <div class="filters" id="inc-filters">
+        ${[['unplanned', `Unplanned ${unplanned.length}`], ['night', `Last night ${lastNight.length}`], ['planned', `Planned ${S.incidents_planned}`], ['all', `All ${inc.length}`]]
+          .map(([k, t]) => `<button class="chip" data-f="${k}" aria-pressed="${k === incFilter}">${t}</button>`).join('')}
+      </div>
+    </div>
+    <div class="card"><table>
+      <thead><tr><th>ID</th><th>Site</th><th>Cells down</th><th>Start (${TZ})</th><th>End</th><th>Duration</th><th>Type</th><th>Ticket</th></tr></thead>
+      <tbody id="inc-body"></tbody>
+    </table>
+    <div class="quiet-windows" id="quiet"></div></div>
+  </section>
+
+  <section id="map-sec">
+    <div class="sec-head"><h2>Cells over time</h2>
+    </div>
+    <div class="card map-card">
+      <div class="filter-rows">
+        <div class="filters"><span class="flabel">Show</span>
+          ${Object.entries(STATUS).map(([k, [t, f]]) => `<button class="chip" data-status="${k}" aria-pressed="${k === statusF}">${t} (${D.cells.filter(c => f(c) && (vendor === 'ALL' || c.vendor === vendor)).length})</button>`).join('')}
+        </div>
+        <div class="filters"><span class="flabel">Vendor</span>
+          ${['ALL', 'ALPHA', 'BRAVO', 'CHARLIE'].map(v => `<button class="chip" data-vendor="${v}" aria-pressed="${v === vendor}">${v === 'ALL'
+            ? 'All' : v} (${D.cells.filter(c => (v === 'ALL' || c.vendor === v) && STATUS[statusF][1](c)).length})</button>`).join('')}
+        </div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--st-up)"></i>Working</span>
+        <span><i style="background:var(--st-down)"></i>Down</span>
+        <span><i style="background:var(--st-asleep)"></i>Asleep</span>
+        ${statusF === 'partial' ? '<span><i style="background:var(--st-partial)"></i>Partly up</span>' : ''}
+        <span><i class="empty"></i>No report</span>
+        <span><i style="background:var(--st-decom)"></i>Decommissioned</span>
+      </div>
+      <div class="pinned-bar" id="pinned"></div>
+      <div class="axis" id="axis"></div>
+      <div class="map-scroll" id="map-scroll"><div class="map"><div class="labels" id="labels"></div><div class="plot" id="map"><canvas id="cv"></canvas></div></div></div>
+    </div>
+  </section>
+
+  <section id="sleep-sec">
+    <div class="sec-head"><h2>Sleeping cells</h2></div>
+    <div class="sleep-grid" id="sleepers"></div>
+  </section>`;
+
+  document.querySelectorAll('#inc-filters button').forEach(b => b.onclick = () => { incFilter = b.dataset.f; render(); });
+  document.querySelectorAll('[data-vendor]').forEach(b => b.onclick = () => { vendor = b.dataset.vendor; pinned = null; render(); });
+  document.querySelectorAll('[data-status]').forEach(b => b.onclick = () => { statusF = b.dataset.status; pinned = null; render(); });
+  renderIncidents(lastNight);
+  renderCharts();
+  renderMap();
+  renderSleepers();
+}
+
+function renderIncidents(lastNight) {
+  const rows = D.incidents.filter(i => incFilter === 'all' || (incFilter === 'planned' ? i.planned
+    : incFilter === 'unplanned' ? !i.planned : lastNight.includes(i)));
+  const maxDur = Math.max(...D.incidents.map(i => i.duration_min));
+  $('#inc-body').innerHTML = rows.map(i => `
+    <tr data-id="${i.id}" class="${pinned && pinned.id === i.id ? 'sel' : ''}">
+      <td class="mono muted">${i.id}</td>
+      <td class="mono"><b>${i.site_id}</b>${i.end_idx >= NIGHT_FROM ? '<span class="night">LAST NIGHT</span>' : ''}</td>
+      <td>${i.cells.length === 3 ? '<b>Whole site</b> <span class="muted">(3 of 3)</span>'
+        : `Sector ${i.cells.map(c => c.split('-')[1]).join(' & ')} <span class="muted">(${i.cells.length} of 3)</span>`}</td>
+      <td class="num">${dayhm(i.start_idx)}</td>
+      <td class="num">${hm(i.end_idx + 1)}</td>
+      <td><div class="durbar"><i style="width:${Math.max(4, 70 * i.duration_min / maxDur)}px"></i><span class="num">${dur(i.duration_min)}</span></div></td>
+      <td>${i.planned ? '<span class="badge planned">✓ Planned</span>' : '<span class="badge unplanned">▲ Unplanned</span>'}</td>
+      <td class="muted">${i.ticket ? `<span class="mono">${i.ticket}</span> · ${i.activity}` : '—'}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing here.</td></tr>';
+  document.querySelectorAll('#inc-body tr[data-id]').forEach(tr => tr.onclick = () => {
+    const i = D.incidents.find(x => x.id === tr.dataset.id);
+    pin({ id: i.id, cells: i.cells, a: i.start_idx, b: i.end_idx });
+  });
+  const quiet = D.maintenance.filter(w => !D.incidents.some(i => i.ticket === w.ticket));
+  $('#quiet').innerHTML = `Approved windows with no outage: `
+    + quiet.map(w => `<span class="mono">${w.site_id}</span> <span class="muted">(${w.ticket}, ${dayhm(w.start_min / 5)}–${hm(w.end_min / 5)} ${TZ})</span>`).join(', ');
+}
+
+// Jump to a cell's row on the map and outline the problem. The list order never changes.
+function pin(p) {
+  pinned = p;
+  if (!p.cells.some(id => visible(D.byId[id]))) { vendor = 'ALL'; statusF = 'ALL'; }   // make sure the row is visible
+  render();
+  $('#map-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---- Cells over time: one row per cell, one column per 5 minutes
+// Cells in an incident or asleep come first, ordered by when their trouble started (reads like a timeline);
+// then every other cell by name.
+function problemCells() {
+  const first = {};
+  for (const i of D.incidents) for (const r of i.runs) first[r.cell_id] = Math.min(first[r.cell_id] ?? 1e9, r.start_idx);
+  for (const s of D.sleeping) first[s.cell_id] = Math.min(first[s.cell_id] ?? 1e9, s.start_idx);
+  return Object.keys(first).sort((a, b) => first[a] - first[b] || a.localeCompare(b)).map(id => D.byId[id]);
+}
+
+function mapRows() {
+  const bad = problemCells(), badIds = new Set(bad.map(c => c.cell_id));
+  return [...bad, ...D.cells.filter(c => !badIds.has(c.cell_id)).sort((a, b) => a.cell_id.localeCompare(b.cell_id))].filter(visible);
+}
+
+function visible(c) {
+  return (vendor === 'ALL' || c.vendor === vendor) && STATUS[statusF][1](c);
+}
+
+function renderMap() {
+  const rows = mapRows(), N = D.intervals, cv = $('#cv');
+  const ROW = 18, GAP = 3;   // big readable rows with a small gap between cells
+  cv.width = N; cv.height = rows.length * ROW;
+  cv.style.height = cv.height + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // "partly up" is not down (R4), so it is drawn as working; a missing row is left empty
+  const colour = (c, i) => {
+    const st = c.status[i], s = D.asleep[c.cell_id];
+    if (st === '0') return null;
+    if (s && i >= s.start_idx && i <= s.end_idx) return '--st-asleep';
+    return { 1: '--st-up', 2: statusF === 'partial' ? '--st-partial' : '--st-up', 3: '--st-down', 4: '--st-decom' }[st];
+  };
+  const pal = {};
+  for (const v of ['--st-up', '--st-down', '--st-asleep', '--st-decom', '--st-partial']) pal[v] = css(v);
+  rows.forEach((c, r) => {
+    for (let i = 0; i < N;) {                 // draw runs of the same colour as one block
+      const k = colour(c, i);
+      let j = i + 1;
+      while (j < N && colour(c, j) === k) j++;
+      if (k) { ctx.fillStyle = pal[k]; ctx.fillRect(i, r * ROW + GAP / 2, j - i, ROW - GAP); }
+      i = j;
+    }
+  });
+
+  // cell names on the left (only when rows are tall enough to read)
+  const asleepIds = new Set(D.sleeping.map(s => s.cell_id));
+  $('#labels').innerHTML = rows.map(c =>
+    `<div style="height:${ROW}px;line-height:${ROW}px" title="${c.vendor} · site ${c.site_id}">${pinned && pinned.cells.includes(c.cell_id) ? `<b>${c.cell_id}</b>` : c.cell_id}${asleepIds.has(c.cell_id) ? ' <span style="color:var(--st-asleep)">z</span>' : ''}</div>`).join('');
+
+  // time axis in the chosen zone: date at midnight, a label every 6 h; strong line at midnight, faint every 6 h
+  let ax = '';
+  const map = $('#map');
+  map.querySelectorAll('.vline,.pinbox').forEach(e => e.remove());
+  for (let i = 0; i <= N; i++) {
+    const m = (i * 5 + OFFSET[TZ]) % 1440;
+    if (m % 360) continue;
+    if (m === 0) ax += `<span class="date" style="left:${100 * i / N}%">${local(i).getUTCDate()} Dec</span>`;
+    ax += `<span style="left:${100 * i / N}%">${hm(i)}</span>`;
+    map.insertAdjacentHTML('beforeend', `<div class="vline${m ? ' minor' : ''}" style="left:${100 * i / N}%"></div>`);
+  }
+  $('#axis').innerHTML = ax;
+  $('#pinned').innerHTML = `<b>${rows.length} ${statusF === 'ALL' ? '' : STATUS[statusF][0].toLowerCase() + ' '}${vendor === 'ALL' ? '' : vendor + ' '}cells</b>`;
+  let firstRow = null;
+  if (pinned) {                              // outline the problem on each of its cells' own rows
+    rows.forEach((c, r) => {
+      if (!pinned.cells.includes(c.cell_id)) return;
+      firstRow = firstRow ?? r;
+      map.insertAdjacentHTML('beforeend', `<div class="pinbox" style="left:calc(${100 * pinned.a / N}% - 3px);width:calc(${100 * (pinned.b - pinned.a + 1) / N}% + 6px);top:${r * ROW - 1}px;height:${ROW + 2}px"></div>`);
+    });
+  }
+  const box = $('#map-scroll');
+  box.scrollTop = firstRow == null ? 0 : Math.max(0, firstRow * ROW - box.clientHeight / 3);
+
+  const names = { 0: 'No report', 1: 'Working', 2: 'Working (partly)', 3: 'Down', 4: 'Switched off for good' };
+  cv.onmousemove = e => {
+    const b = cv.getBoundingClientRect();
+    const clamp = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
+    const i = clamp((e.clientX - b.left) / b.width, N), r = clamp((e.clientY - b.top) / b.height, rows.length);
+    const c = rows[r], asleep = colour(c, i) === '--st-asleep';
+    tip(e, `<div class="t mono">${c.cell_id} <span class="muted">${c.vendor} · ${c.band_mhz} MHz</span></div>
+      <div class="muted">${dayhm(i)} ${TZ} · ${other(i)}</div>
+      <div class="row"><span>Status</span><b style="color:${asleep ? 'var(--st-asleep)' : c.status[i] === '3' ? 'var(--st-down)' : 'inherit'}">${asleep ? 'Asleep' : names[c.status[i]]}</b></div>
+      <div class="row"><span>Traffic</span><span class="num">${c.vol_mb[i] == null ? '–' : fmt(c.vol_mb[i], 1) + ' MB'}</span></div>
+      <div class="row"><span>Users</span><span class="num">${c.rrc[i] == null ? '–' : fmt(c.rrc[i])}</span></div>
+      <div class="row"><span>PRB</span><span class="num">${c.prb[i] == null ? '–' : fmt(c.prb[i], 1) + '%'}</span></div>`);
+  };
+  cv.onmouseleave = hideTip;
+}
+
+// ---- Sleeping cells: day 2 vs the same time on day 1
+function renderSleepers() {
+  const day2 = D.day2_start;
+  $('#sleepers').innerHTML = D.sleeping.map((s, k) => {
+    const c = D.byId[s.cell_id], e = s.evidence;
+    return `<div class="card sleeper">
+      <h3><span class="zz">z</span><span class="mono">${s.cell_id}</span> <span class="muted" style="font-weight:400;font-size:12.5px">${s.vendor} · site ${s.site_id}</span>
+        <span class="spacer"></span><button class="chip" data-pin="${s.cell_id}">Show on map</button></h3>
+      <div class="when">Asleep <b>${dayhm(s.start_idx)} → ${hm(s.end_idx + 1)}</b> ${TZ} ·${dur(s.duration_min)} · availability 300 s every slot</div>
+      <div class="ev">
+        <div><div class="k">Users (avg)</div><div class="v num">${fmt(e.users_yesterday_avg, 0)} → <span class="to">${fmt(e.users_today_avg, 0)}</span></div></div>
+        <div><div class="k">Traffic (GB)</div><div class="v num">${fmt(e.mb_yesterday_same_time / 1000, 1)} → <span class="to">${fmt(e.mb_today / 1000, 0)}</span></div></div>
+        <div><div class="k">PRB (avg)</div><div class="v num">${fmt(e.prb_yesterday_avg, 0)}% → <span class="to">${fmt(e.prb_today_avg, 0)}%</span></div></div>
+      </div>
+      <div class="spark" data-k="${k}">${spark(c, s, day2)}</div>
+      <div class="spark-legend"><span><i style="background:var(--st-asleep)"></i>8 Dec</span><span><i style="background:var(--day1)"></i>7 Dec, same time</span><span class="muted">MB per 5 min</span></div>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => {
+    const s = D.asleep[b.dataset.pin];
+    pin({ id: 'sleep-' + s.cell_id, cells: [s.cell_id], a: s.start_idx, b: s.end_idx });
+  });
+  document.querySelectorAll('.spark').forEach(el => {
+    const s = D.sleeping[+el.dataset.k], c = D.byId[s.cell_id], svg = el.querySelector('svg'), cross = el.querySelector('.cross');
+    svg.onmousemove = e => {
+      const b = svg.getBoundingClientRect(), x = Math.min(287, Math.max(0, Math.floor((e.clientX - b.left) / b.width * 288)));
+      cross.setAttribute('x1', x + .5); cross.setAttribute('x2', x + .5); cross.style.display = '';
+      tip(e, `<div class="t">${hm(x)} ${TZ}</div>
+        <div class="row"><span style="color:var(--st-asleep)">8 Dec</span><span class="num">${c.vol_mb[x + day2] == null ? '–' : fmt(c.vol_mb[x + day2], 1) + ' MB'} · ${fmt(c.rrc[x + day2])} users</span></div>
+        <div class="row"><span>7 Dec</span><span class="num">${c.vol_mb[x] == null ? '–' : fmt(c.vol_mb[x], 1) + ' MB'} · ${fmt(c.rrc[x])} users</span></div>`);
+    };
+    svg.onmouseleave = () => { cross.style.display = 'none'; hideTip(); };
+  });
+}
+
+function spark(c, s, day2) {
+  const H = 100, W = 288;
+  const max = Math.max(1, ...c.vol_mb.filter(v => v != null));
+  const path = off => {
+    let d = '', pen = false;
+    for (let x = 0; x < W; x++) {
+      const v = c.vol_mb[x + off];
+      if (v == null) { pen = false; continue; }
+      d += (pen ? 'L' : 'M') + x + ' ' + (H - 2 - (H - 6) * v / max).toFixed(1);
+      pen = true;
+    }
+    return d;
+  };
+  const a = s.start_idx - day2, b = s.end_idx - day2 + 1;
+  const ticks = [0, 72, 144, 216, 287].map(x => hm(x));
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${s.cell_id} traffic on 8 Dec versus 7 Dec">
+      <rect x="${a}" y="0" width="${b - a}" height="${H}" fill="var(--st-asleep)" opacity=".13"/>
+      <line x1="0" x2="${W}" y1="${H - 1}" y2="${H - 1}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>
+      <path d="${path(0)}" fill="none" stroke="var(--day1)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <path d="${path(day2)}" fill="none" stroke="var(--st-asleep)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <line class="cross" y1="0" y2="${H}" stroke="var(--ink-2)" vector-effect="non-scaling-stroke" style="display:none"/>
+    </svg>
+    <div class="xl">${ticks.map(t => `<span>${t}</span>`).join('')}</div>`;
+}
+
+// ---- Network overview charts (plain SVG, drawn at the container's real width)
+const NS = 'http://www.w3.org/2000/svg';
+function niceMax(v) {
+  const p = 10 ** Math.floor(Math.log10(v || 1));
+  return [1, 2, 2.5, 5, 10].map(k => k * p).find(m => m >= v);
+}
+// bar with 4px rounded top, flat on the baseline
+function barPath(x, y, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function hoverable(el, html) {
+  el.addEventListener('mousemove', e => tip(e, html));
+  el.addEventListener('mouseleave', hideTip);
+}
+
+function renderCharts() {
+  const N = D.intervals, HOUR = 12;
+
+  // 1. Traffic per hour, line + soft area, last night shaded, midnight lines in the chosen zone
+  {
+    const el = $('#ch-traffic'), W = el.clientWidth, H = 200, L = 46, R = 8, T = 8, B = 22;
+    const gb = Array(N / HOUR).fill(0);
+    for (const c of D.cells) c.vol_mb.forEach((v, i) => { if (v != null) gb[Math.floor(i / HOUR)] += v / 1000; });
+    const max = niceMax(Math.max(...gb)), x = s => L + (W - L - R) * s / N, y = v => T + (H - T - B) * (1 - v / max);
+    const pts = gb.map((v, k) => [x(k * HOUR + HOUR / 2), y(v)]);
+    let s = `<svg height="${H}" viewBox="0 0 ${W} ${H}">`;
+    s += `<rect x="${x(NIGHT_FROM)}" y="${T}" width="${x(N) - x(NIGHT_FROM)}" height="${H - T - B}" fill="var(--accent)" opacity=".08"/>`;
+    for (const t of [0, .5, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${y(max * t)}" y2="${y(max * t)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(max * t) + 4}" text-anchor="end">${fmt(max * t)}</text>`;
+    for (let i = 0; i <= N; i++) {
+      const m = (i * 5 + OFFSET[TZ]) % 1440;
+      if (m % 360) continue;
+      if (m === 0) s += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--axis)"/>`;
+      s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${m === 0 ? local(i).getUTCDate() + ' Dec' : hm(i)}</text>`;
+    }
+    s += `<path d="M${pts[0][0]},${y(0)}L${pts.map(p => p.join(',')).join('L')}L${pts.at(-1)[0]},${y(0)}Z" fill="var(--c1)" opacity=".14"/>`;
+    s += `<path d="M${pts.map(p => p.join(',')).join('L')}" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linejoin="round"/>`;
+    s += `<line class="cross" y1="${T}" y2="${H - B}" stroke="var(--ink-2)" style="display:none"/><circle class="dot" r="4" fill="var(--c1)" stroke="var(--surface)" stroke-width="2" style="display:none"/>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
+    el.innerHTML = s;
+    const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), dot = svg.querySelector('.dot');
+    svg.onmousemove = e => {
+      const b = svg.getBoundingClientRect(), k = Math.max(0, Math.min(gb.length - 1, Math.floor((e.clientX - b.left - L) / (W - L - R) * gb.length)));
+      const [px, py] = pts[k];
+      cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.style.display = '';
+      dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.style.display = '';
+      tip(e, `<div class="t">${dayhm(k * HOUR)}–${hm(k * HOUR + HOUR)} ${TZ}</div><div class="row"><span>Traffic</span><b class="num">${fmt(gb[k], 1)} GB</b></div>`);
+    };
+    svg.onmouseleave = () => { cross.style.display = dot.style.display = 'none'; hideTip(); };
+  }
+
+  // 2. Traffic share by vendor: donut with a 2px surface gap between segments, total in the middle
+  {
+    const vendors = [['ALPHA', '--c1'], ['BRAVO', '--c2'], ['CHARLIE', '--c3']];
+    const tot = {}; let all = 0;
+    for (const c of D.cells) { const g = c.vol_mb.reduce((a, v) => a + (v || 0), 0) / 1000; tot[c.vendor] = (tot[c.vendor] || 0) + g; all += g; }
+    const R0 = 74, R1 = 50, C = 80;
+    let a0 = -Math.PI / 2, s = `<svg width="${2 * C}" height="${2 * C}" viewBox="0 0 ${2 * C} ${2 * C}" style="width:${2 * C}px;flex:none">`;
+    for (const [v, col] of vendors) {
+      const a1 = a0 + 2 * Math.PI * tot[v] / all, big = a1 - a0 > Math.PI ? 1 : 0;
+      const p = (r, a) => `${C + r * Math.cos(a)},${C + r * Math.sin(a)}`;
+      s += `<path data-v="${v}" d="M${p(R0, a0)}A${R0},${R0} 0 ${big} 1 ${p(R0, a1)}L${p(R1, a1)}A${R1},${R1} 0 ${big} 0 ${p(R1, a0)}Z" fill="var(${col})" stroke="var(--surface)" stroke-width="2"/>`;
+      a0 = a1;
+    }
+    s += `<text x="${C}" y="${C - 2}" text-anchor="middle" class="val" style="font-size:16px">${fmt(all / 1000, 1)}k</text><text x="${C}" y="${C + 15}" text-anchor="middle">GB</text></svg>`;
+    const leg = vendors.map(([v, col]) => `<div><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;background:var(${col})"></i><b>${v}</b>
+      <span>${fmt(100 * tot[v] / all, 1)}% · ${fmt(tot[v])} GB · ${D.cells.filter(c => c.vendor === v).length} cells</span></div>`).join('');
+    $('#ch-vendor').innerHTML = `<div class="donut-wrap">${s}<div class="donut-legend">${leg}</div></div>`;
+    $('#ch-vendor').querySelectorAll('path[data-v]').forEach(p => hoverable(p,
+      `<div class="t">${p.dataset.v}</div><div class="row"><span>Traffic</span><b class="num">${fmt(tot[p.dataset.v])} GB</b></div><div class="row"><span>Share</span><span class="num">${fmt(100 * tot[p.dataset.v] / all, 1)}%</span></div>`));
+  }
+
+  // 3 & 4. Bar charts (one shared helper; parts stack bottom-up)
+  const bars = (el, items, { max, unit = '', H = 180, legend = '' }) => {
+    const W = el.clientWidth, L = 34, R = 4, T = 16, B = 22, n = items.length;
+    const top = max || niceMax(Math.max(...items.map(it => it.parts.reduce((a, p) => a + p.v, 0))));
+    const bw = Math.min(46, (W - L - R) / n * .56), step = (W - L - R) / n, y = v => T + (H - T - B) * (1 - v / top);
+    let s = `<svg height="${H}" viewBox="0 0 ${W} ${H}">`;
+    for (const t of [0, .5, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${y(top * t)}" y2="${y(top * t)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(top * t) + 4}" text-anchor="end">${fmt(top * t)}${unit}</text>`;
+    items.forEach((it, k) => {
+      const x0 = L + step * k + (step - bw) / 2;
+      let acc = 0;
+      it.parts.forEach((p, j) => {
+        if (!p.v) return;
+        const last = it.parts.slice(j + 1).every(q => !q.v);
+        const y1 = y(acc + p.v), h = y(acc) - y1 - (acc ? 2 : 0);   // 2px surface gap between stacked parts
+        s += last ? `<path d="${barPath(x0, y1, bw, h)}" fill="var(${p.c})"/>` : `<rect x="${x0}" y="${y1}" width="${bw}" height="${h}" fill="var(${p.c})"/>`;
+        acc += p.v;
+      });
+      if (acc) s += `<text class="val" x="${x0 + bw / 2}" y="${y(acc) - 5}" text-anchor="middle">${it.label2 ?? fmt(acc)}</text>`;
+      s += `<text x="${x0 + bw / 2}" y="${H - 6}" text-anchor="middle">${it.label}</text>`;
+      s += `<rect data-k="${k}" x="${L + step * k}" y="${T}" width="${step}" height="${H - T - B}" fill="transparent"/>`;
+    });
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
+    el.innerHTML = s + legend;
+    el.querySelectorAll('rect[data-k]').forEach(r => hoverable(r, items[+r.dataset.k].tip));
+  };
+
+  // 3. Incidents by time of day (in the chosen zone), unplanned stacked under planned
+  const blocks = Array.from({ length: 8 }, (_, b) => ({ u: 0, p: 0, b }));
+  for (const i of D.incidents) blocks[Math.floor(((i.start_idx * 5 + OFFSET[TZ]) % 1440) / 180)][i.planned ? 'p' : 'u']++;
+  const hh = h => String(h).padStart(2, '0');
+  bars($('#ch-inc'), blocks.map(({ u, p, b }) => ({
+    label: `${hh(b * 3)}–${hh(b * 3 + 3)}`,
+    parts: [{ v: u, c: '--st-down' }, { v: p, c: '--ok-ink' }],
+    tip: `<div class="t">${hh(b * 3)}:00–${hh(b * 3 + 3)}:00 ${TZ}</div><div class="row"><span>Unplanned</span><b class="num">${u}</b></div><div class="row"><span>Planned</span><span class="num">${p}</span></div>`,
+  })), { legend: `<div class="chart-legend"><span><i style="background:var(--st-down)"></i>Unplanned</span><span><i style="background:var(--ok-ink)"></i>Planned</span></div>` });
+
+  // 4. Average PRB by band, one colour (single series)
+  const band = {};
+  for (const c of D.cells) for (const v of c.prb) if (v != null) { const b = band[c.band_mhz] ||= { s: 0, n: 0 }; b.s += v; b.n++; }
+  bars($('#ch-prb'), Object.keys(band).sort((a, b) => a - b).map(k => ({
+    label: `${k} MHz`, label2: fmt(band[k].s / band[k].n, 1) + '%',
+    parts: [{ v: band[k].s / band[k].n, c: '--c1' }],
+    tip: `<div class="t">${k} MHz</div><div class="row"><span>Average PRB</span><b class="num">${fmt(band[k].s / band[k].n, 2)}%</b></div><div class="row"><span>Readings</span><span class="num">${fmt(band[k].n)}</span></div>`,
+  })), { max: 100, unit: '%' });
+}
+let resizeT;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => D.cells && renderCharts(), 150); });
+
+const tipEl = () => $('#tip');
+function tip(e, html) {
+  const t = tipEl(); t.innerHTML = html; t.style.display = 'block';
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px';
+  t.style.top = (e.clientY + h + 20 > innerHeight ? e.clientY - h - 12 : e.clientY + 14) + 'px';
+}
+function hideTip() { tipEl().style.display = 'none'; }
+addEventListener('scroll', hideTip, { passive: true });
+
+document.querySelectorAll('[data-tz]').forEach(b => b.onclick = () => { TZ = b.dataset.tz; if (D.cells) render(); });
+$('#theme').onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme === 'dark';
+  r.dataset.theme = dark ? 'light' : 'dark';
+  $('#theme').textContent = dark ? '☾ Night theme' : '☀ Day theme';
+  if (D.cells) renderMap();
+};
+main();
+</script>
+</body>
+</html>

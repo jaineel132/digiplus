@@ -210,7 +210,8 @@ function dur(min) { const h = Math.floor(min / 60), m = min % 60; return h ? `${
 async function main() {
   try {
     const get = p => fetch(p).then(r => r.json());
-    const [s, inc, sl, cells] = await Promise.all(['/api/summary', '/api/incidents', '/api/sleeping', '/api/cells'].map(get));
+    // relative paths: work with the local server and on GitHub Pages (static export)
+    const [s, inc, sl, cells] = await Promise.all(['api/summary.json', 'api/incidents.json', 'api/sleeping.json', 'api/cells.json'].map(get));
     if (s.error) throw new Error(s.error);
     D = { ...s, incidents: inc.incidents, sleeping: sl.sleeping, cells: cells.cells };
     $('#ref').textContent = s.handover_ref;
