@@ -1,0 +1,186 @@
+"""Stream kpi_5min.csv through N worker processes and write out/results.json.
+
+Usage: python pipeline.py --workers 4
+"""
+import argparse, csv, json, os, time
+from datetime import datetime, timezone
+from multiprocessing import Process, Queue
+
+FEED_START = datetime(2026, 12, 7, tzinfo=timezone.utc)
+N = 576                    # 48 h of 5-minute intervals
+DAY2 = 288                 # first interval of day 2
+LATE = 24                  # R2: a row is at most 2 h (24 intervals) late
+BATCH = 2000               # rows per message to a worker
+RATIO_VENDORS = {'CHARLIE'}  # send PRB as 0-1. Dictionary says BRAVO; the data says CHARLIE.
+MISSING, UP, PARTIAL, DOWN, DECOM = 0, 1, 2, 3, 4  # status codes per interval
+
+
+def idx_of(ts):
+    """'2026-12-07T00:05:00Z' -> 1"""
+    t = datetime.fromisoformat(ts.replace('Z', '+00:00'))
+    return int((t - FEED_START).total_seconds()) // 300
+
+
+def worker(q, out, vendors):
+    """Owns a fixed set of cells. Dedups, waits for late rows, then finalises in time order."""
+    buf = {}     # cell -> {idx: (seq, bytes, prb, avail)}   only the last ~2 h
+    cells = {}   # cell -> finalised series
+    stats = {'duplicates': 0, 'too_late': 0, 'out_of_range': 0}
+
+    def finalize(cell, upto):
+        b, s = buf[cell], cells[cell]
+        for i in sorted(k for k in b if k < upto):
+            _, by, prb, av = b.pop(i)
+            prev = s['last']
+            if prev is None:
+                vol = 0                       # R3: first reading counts as zero
+            elif by < prev:
+                vol = by                      # R3: counter restarted
+                s['restarts'] += 1
+            else:
+                vol = by - prev
+            s['last'] = by
+            s['vol'][i] = vol
+            s['prb'][i] = prb
+            s['status'][i] = DOWN if av == 0 else PARTIAL if av < 300 else UP  # R4
+            s['done'] = i
+
+    while (msg := q.get()) is not None:
+        wm, rows = msg
+        for i, line in rows:
+            seq, _, cell, by, prb, _, _, _, av = line.split(',')
+            if not 0 <= i < N:
+                stats['out_of_range'] += 1
+                continue
+            if cell not in cells:
+                buf[cell] = {}
+                cells[cell] = {'last': None, 'done': -1, 'restarts': 0,
+                               'vol': [None] * N, 'prb': [None] * N, 'status': bytearray(N)}
+            if i <= cells[cell]['done']:      # older than R2 allows: already finalised
+                stats['too_late'] += 1
+                continue
+            seq = int(seq)
+            b = buf[cell]
+            if i in b:
+                stats['duplicates'] += 1
+                if seq < b[i][0]:             # R1: highest ingest_seq wins
+                    continue
+            p = float(prb) * (100 if vendors[cell] in RATIO_VENDORS else 1) if prb else None
+            b[i] = (seq, int(by), p, int(av))
+        for cell in buf:
+            finalize(cell, wm - LATE)
+    for cell in buf:
+        finalize(cell, N)
+    for s in cells.values():
+        del s['last'], s['done']
+        s['status'] = bytes(s['status'])
+    out.put((stats, cells))
+
+
+def run(data, workers):
+    with open(os.path.join(data, 'cells.csv'), newline='') as f:
+        meta = list(csv.DictReader(f))
+    route = {c['cell_id']: n % workers for n, c in enumerate(meta)}   # a cell always goes to the same worker
+    vendors = {c['cell_id']: c['vendor'] for c in meta}
+
+    qs = [Queue(maxsize=8) for _ in range(workers)]   # bounded: back-pressure keeps memory flat
+    out = Queue()
+    procs = [Process(target=worker, args=(q, out, vendors)) for q in qs]
+    for p in procs:
+        p.start()
+
+    t0 = time.perf_counter()
+    batches = [[] for _ in range(workers)]
+    wm, rows, unknown, idx_cache = -1, 0, 0, {}
+    with open(os.path.join(data, 'kpi_5min.csv'), newline='') as f:
+        next(f)                                      # header
+        for line in f:                               # one row at a time, as a live feed
+            # ponytail: plain split, the file has no quoted fields; switch to csv.reader if that changes
+            _, ts, cell, _ = line.split(',', 3)
+            i = idx_cache.get(ts)
+            if i is None:
+                i = idx_cache[ts] = idx_of(ts)
+            wm = max(wm, i)                          # newest interval seen so far
+            w = route.get(cell)
+            if w is None:
+                unknown += 1
+                continue
+            rows += 1
+            batches[w].append((i, line.rstrip('\n')))
+            if len(batches[w]) >= BATCH:
+                qs[w].put((wm, batches[w]))
+                batches[w] = []
+    for w, q in enumerate(qs):
+        q.put((wm, batches[w]))
+        q.put(None)
+    results = [out.get() for _ in procs]             # read before join, or big results deadlock
+    for p in procs:
+        p.join()
+    secs = time.perf_counter() - t0
+
+    stats = {'rows': rows, 'unknown_cell': unknown}
+    series = {}
+    for st, cells in results:
+        for k, v in st.items():
+            stats[k] = stats.get(k, 0) + v
+        series.update(cells)
+    stats.update(workers=workers, seconds=round(secs, 2), rows_per_sec=round(rows / secs))
+    return meta, series, stats
+
+
+def build(meta, series, stats):
+    """Turn per-cell series into the results document."""
+    total = [0, 0]                 # bytes day 1, day 2
+    prb_sum = prb_n = readings = missing = down = restarts = 0
+    cells_out = []
+    for c in meta:
+        s = series.get(c['cell_id']) or {'vol': [None] * N, 'prb': [None] * N, 'status': bytes(N), 'restarts': 0}
+        status = bytearray(s['status'])
+        decom = idx_of(c['decommissioned_at']) if c['decommissioned_at'] else None
+        if decom is not None:
+            for i in range(max(decom, 0), N):
+                if status[i] == MISSING:
+                    status[i] = DECOM     # silence after decommissioning is expected
+        for i in range(N):
+            if s['vol'][i] is not None:
+                total[i >= DAY2] += s['vol'][i]
+            if s['prb'][i] is not None:   # R7: empty PRB left out
+                prb_sum += s['prb'][i]
+                prb_n += 1
+        readings += sum(1 for x in status if x in (UP, PARTIAL, DOWN))
+        missing += status.count(MISSING)
+        down += status.count(DOWN)
+        restarts += s['restarts']
+        p = [x for x in s['prb'] if x is not None]
+        cells_out.append({
+            'cell_id': c['cell_id'], 'site_id': c['site_id'], 'cluster': c['cluster'],
+            'vendor': c['vendor'], 'band_mhz': int(c['band_mhz']), 'decommissioned_at': c['decommissioned_at'] or None,
+            'status': ''.join(map(str, status)),
+            'traffic_gb': round(sum(v for v in s['vol'] if v is not None) / 1e9, 3),
+            'prb_avg': round(sum(p) / len(p), 2) if p else None,
+            'vol_mb': [None if v is None else round(v / 1e6, 1) for v in s['vol']],
+            'prb': [None if v is None else round(v, 1) for v in s['prb']],
+        })
+    stats.update(readings=readings, missing=missing, down_intervals=down, restarts=restarts)
+    summary = {
+        'traffic_gb_total': round(sum(total) / 1e9, 3),
+        'traffic_gb_day1': round(total[0] / 1e9, 3),
+        'traffic_gb_day2': round(total[1] / 1e9, 3),
+        'prb_avg_network': round(prb_sum / prb_n, 2),
+    }
+    return {'summary': summary, 'pipeline': stats, 'cells': cells_out,
+            'feed_start': FEED_START.isoformat(), 'intervals': N, 'day2_start': DAY2}
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--workers', type=int, default=4)
+    ap.add_argument('--data', default=os.path.dirname(os.path.abspath(__file__)))
+    ap.add_argument('--out', default='out/results.json')
+    a = ap.parse_args()
+    meta, series, stats = run(a.data, a.workers)
+    doc = build(meta, series, stats)
+    os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
+    with open(a.out, 'w') as f:
+        json.dump(doc, f, separators=(',', ':'))
+    print(json.dumps({'summary': doc['summary'], 'pipeline': doc['pipeline']}, indent=2))

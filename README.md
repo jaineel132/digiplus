@@ -5,7 +5,20 @@ RECEIPT: <paste your receipt here>
 Python 3.13, standard library only. No packages to install.
 
 ## How to run
-_(filled in when the pipeline is ready)_
+The data files (`kpi_5min.csv`, `cells.csv`, `maintenance.csv`) sit next to the code.
+```
+python pipeline.py --workers 4      # writes out/results.json and prints a summary
+```
+Options: `--workers N` (default 4), `--data <folder with the csvs>`, `--out <file>`.
+
+## How the pipeline works
+- The main process reads `kpi_5min.csv` one line at a time, like a live feed. It never loads the file into memory.
+- Each cell is always sent to the same worker (cell number mod N), in batches of 2,000 rows. The queues are bounded, so a slow worker slows down the reader instead of filling memory.
+- Each worker keeps only the last 2 hours of rows per cell. It finalises an interval once the newest interval seen is more than 2 hours (24 intervals) past it (R2).
+  - Before that, duplicates are resolved: the highest `ingest_seq` wins (R1).
+  - On finalising, in time order: traffic = this counter minus the previous one; a lower reading means a restart, so traffic = the reading; the first reading counts as 0 (R3). Down = `avail_sec == 0` (R4). PRB is scaled to 0 to 100 (CHARLIE sends 0 to 1).
+- The main process merges the workers' per-cell series. The output (480 cells × 576 intervals) is far smaller than the input.
+- Results with 1 and 4 workers are identical. The total traffic was also checked against a separate, non-streaming calculation: both give 70,516.778 GB.
 
 ## What I found wrong in the data dictionary
 **The `prb_util` line has BRAVO and CHARLIE swapped.**
@@ -40,5 +53,9 @@ _(filled in at the end)_
 ## Speed (rows per second)
 | Workers | Rows/s |
 |---|---|
-| 1 | _todo_ |
-| 4 | _todo_ |
+| 1 | ~640,000 (0.43 s) |
+| 4 | ~1,200,000 (0.23 s) |
+
+Measured from the first line read to the last worker result, on a Windows 11 laptop with Python 3.13. Worker start-up is not included.
+Speed stops growing after 2 workers: measured 2 → ~1,200,000, 4 → ~1,140,000, 8 → ~1,110,000 rows/s.
+At that point the single reader process (reading and splitting lines) is the bottleneck, not the workers.
