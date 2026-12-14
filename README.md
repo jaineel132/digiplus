@@ -20,10 +20,10 @@ python test_rules.py                     # hand-made checks for R1 to R7 and the
 No login and no build step: plain HTML, CSS and JavaScript, served by Python's built-in HTTP server.
 - **Handover note**: a plain-English summary of what the next shift needs to know (last night, the longest outage, sleeping cells), written from the data.
 - **Tiles**: traffic, unplanned/planned incidents, sleeping cells, mean PRB, clean readings.
-- **What broke**: an incidents table with filters (unplanned, last night, planned, all), planned tickets, and approved windows where nothing happened. Click a row to pin that site to the top of the map.
+- **What broke**: an incidents table with filters (unplanned, last night, planned, all), planned tickets, and approved windows where nothing happened. Click a row to jump to that site's rows on the map, with the outage outlined.
 - **Cells over time (the map)**: one row per cell, one column per 5 minutes.
-  - The default view shows the 54 cells that went down or fell asleep, labelled and in the order their trouble started, so it reads as a timeline.
-  - One button switches to all 480 cells.
+  - All 480 cells are shown as labelled rows in a scrolling box.
+  - The 54 cells that went down or fell asleep come first, in the order their trouble started, so they read as a timeline. The other 426 follow by name.
   - Only three colours carry meaning: working, down and asleep. "Partly up" is not down by R4, so it is drawn as working. A missing row is left empty, and decommissioned cells are grey.
   - Hover shows time (IST and UTC), status, traffic, users and PRB.
 - **Sleeping cells**: one card per suspect. It shows the evidence (users, traffic and PRB, yesterday → today) and a chart of 8 Dec against the same time on 7 Dec, with the sleep shaded.

@@ -94,8 +94,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .axis { position: relative; height: 30px; margin-left: 96px; font-size: 11px; color: var(--ink-2); }
 .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; bottom: 2px; }
 .axis span.date { color: var(--ink); font-weight: 600; top: 0; bottom: auto; }
-.map { display: flex; }
-.labels { width: 96px; flex: none; font: 11.5px var(--mono); color: var(--ink-2); }
+.map-scroll { max-height: 640px; overflow-y: auto; padding-top: 3px; }
+.map { display: flex; }.labels { width: 96px; flex: none; font: 11.5px var(--mono); color: var(--ink-2); }
 .labels div { white-space: nowrap; padding-right: 8px; }
 .labels div b { color: var(--ink); font-weight: 600; }
 .plot { position: relative; flex: 1; min-width: 0; }
@@ -103,7 +103,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .vline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-2); opacity: .55; pointer-events: none; }
 .vline.minor { opacity: .18; }
 .pinbox { position: absolute; border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
-.pinned-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; margin-bottom: 8px; min-height: 26px; }
+.pinned-bar { font-size: 12.5px; margin-bottom: 8px; }
 .plot canvas { background: color-mix(in srgb, var(--ink) 3%, transparent); border-radius: 4px; }
 
 /* Sleeping */
@@ -169,7 +169,7 @@ const $ = s => document.querySelector(s);
 const fmt = (n, d = 0) => n == null ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const NIGHT_FROM = 486;   // last night = 8 Dec 22:00 IST (16:30 UTC) to the end of the feed, 9 Dec 05:30 IST
-let D = {}, feedStart, pinned = null, incFilter = 'unplanned', view = 'problems';
+let D = {}, feedStart, pinned = null, incFilter = 'unplanned';
 
 // interval index -> IST Date parts
 function ist(i) { return new Date(feedStart.getTime() + (i * 5 + 330) * 60000); }
@@ -253,12 +253,7 @@ function render() {
 
   <section id="map-sec">
     <div class="sec-head"><h2>Cells over time</h2>
-      <span class="muted">Each row is a cell, read left to right through the two days. Hover for details.</span>
-      <div class="spacer"></div>
-      <div class="filters">
-        <button class="chip" data-view="problems" aria-pressed="${view === 'problems'}">Cells with a problem (${problemCells().length})</button>
-        <button class="chip" data-view="all" aria-pressed="${view === 'all'}">All ${D.cells.length} cells</button>
-      </div>
+      <span class="muted">All ${D.cells.length} cells. Each row is a cell, read left to right through the two days. Hover for details.</span>
     </div>
     <div class="card map-card">
       <div class="legend">
@@ -270,7 +265,7 @@ function render() {
       </div>
       <div class="pinned-bar" id="pinned"></div>
       <div class="axis" id="axis"></div>
-      <div class="map"><div class="labels" id="labels"></div><div class="plot" id="map"><canvas id="cv"></canvas></div></div>
+      <div class="map-scroll" id="map-scroll"><div class="map"><div class="labels" id="labels"></div><div class="plot" id="map"><canvas id="cv"></canvas></div></div></div>
     </div>
   </section>
 
@@ -301,7 +296,6 @@ function render() {
   </section>`;
 
   document.querySelectorAll('#inc-filters button').forEach(b => b.onclick = () => { incFilter = b.dataset.f; render(); });
-  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { view = b.dataset.view; render(); });
   renderIncidents(lastNight);
   renderMap();
   renderSleepers();
@@ -332,14 +326,16 @@ function renderIncidents(lastNight) {
     + quiet.map(w => `<span class="mono">${w.site_id}</span> <span class="muted">(${w.ticket}, ${w.start_ist.slice(8, 10)} Dec ${w.start_ist.slice(11)}–${w.end_ist.slice(11)})</span>`).join(', ');
 }
 
+// Jump to a cell's row on the map and outline the problem. The list order never changes.
 function pin(p) {
-  pinned = pinned && pinned.id === p.id ? null : p;
+  pinned = p;
   render();
-  if (pinned) $('#map-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#map-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ---- Cells over time: one row per cell, one column per 5 minutes
-// Default view = only cells in an incident or asleep, ordered by when their trouble started (reads like a timeline).
+// Cells in an incident or asleep come first, ordered by when their trouble started (reads like a timeline);
+// then every other cell by name.
 function problemCells() {
   const first = {};
   for (const i of D.incidents) for (const r of i.runs) first[r.cell_id] = Math.min(first[r.cell_id] ?? 1e9, r.start_idx);
@@ -348,14 +344,13 @@ function problemCells() {
 }
 
 function mapRows() {
-  let rows = view === 'all' ? [...D.cells].sort((a, b) => a.cell_id.localeCompare(b.cell_id)) : problemCells();
-  if (pinned) rows = [...pinned.cells.map(id => D.byId[id]), ...rows.filter(c => !pinned.cells.includes(c.cell_id))];
-  return rows;
+  const bad = problemCells(), badIds = new Set(bad.map(c => c.cell_id));
+  return [...bad, ...D.cells.filter(c => !badIds.has(c.cell_id)).sort((a, b) => a.cell_id.localeCompare(b.cell_id))];
 }
 
 function renderMap() {
   const rows = mapRows(), N = D.intervals, cv = $('#cv');
-  const ROW = view === 'all' ? 3 : 18, GAP = view === 'all' ? 0 : 3;   // big readable rows unless showing all 480
+  const ROW = 18, GAP = 3;   // big readable rows with a small gap between cells
   cv.width = N; cv.height = rows.length * ROW;
   cv.style.height = cv.height + 'px';
   const ctx = cv.getContext('2d');
@@ -381,7 +376,7 @@ function renderMap() {
 
   // cell names on the left (only when rows are tall enough to read)
   const asleepIds = new Set(D.sleeping.map(s => s.cell_id));
-  $('#labels').innerHTML = view === 'all' ? '' : rows.map(c =>
+  $('#labels').innerHTML = rows.map(c =>
     `<div style="height:${ROW}px;line-height:${ROW}px" title="${c.vendor} · site ${c.site_id}">${pinned && pinned.cells.includes(c.cell_id) ? `<b>${c.cell_id}</b>` : c.cell_id}${asleepIds.has(c.cell_id) ? ' <span style="color:var(--st-asleep)">z</span>' : ''}</div>`).join('');
 
   // time axis: IST dates at midnight, a label every 6 h; strong line at midnight, faint every 6 h
@@ -396,16 +391,19 @@ function renderMap() {
     map.insertAdjacentHTML('beforeend', `<div class="vline${m ? ' minor' : ''}" style="left:${100 * i / N}%"></div>`);
   }
   $('#axis').innerHTML = ax;
-  if (pinned) {
-    map.insertAdjacentHTML('beforeend', `<div class="pinbox" style="left:calc(${100 * pinned.a / N}% - 3px);width:calc(${100 * (pinned.b - pinned.a + 1) / N}% + 6px);top:-2px;height:${pinned.cells.length * ROW + 4}px"></div>`);
-    $('#pinned').innerHTML = `<span class="chip">Pinned to top: <b>${pinned.label}</b></span><button class="chip" id="unpin">✕ Clear</button>`;
-    $('#unpin').onclick = () => { pinned = null; render(); };
-  } else {
-    $('#pinned').innerHTML = `<span class="muted">${view === 'all'
-      ? `All ${rows.length} cells, sorted by name. Red = down, violet = asleep.`
-      : `${rows.length} cells that went down or fell asleep, in the order their trouble started. The other ${D.cells.length - rows.length} cells worked normally.`}
-      Click an incident or a sleeping cell to pin it here.</span>`;
+  const n = problemCells().length;
+  $('#pinned').innerHTML = `<span class="muted">The ${n} cells that went down or fell asleep are at the top, in the order their trouble started.
+    Scroll down for the other ${rows.length - n}, which worked normally. Click an incident or a sleeping cell to jump to its row.</span>`;
+  let firstRow = null;
+  if (pinned) {                              // outline the problem on each of its cells' own rows
+    rows.forEach((c, r) => {
+      if (!pinned.cells.includes(c.cell_id)) return;
+      firstRow = firstRow ?? r;
+      map.insertAdjacentHTML('beforeend', `<div class="pinbox" style="left:calc(${100 * pinned.a / N}% - 3px);width:calc(${100 * (pinned.b - pinned.a + 1) / N}% + 6px);top:${r * ROW - 1}px;height:${ROW + 2}px"></div>`);
+    });
   }
+  const box = $('#map-scroll');
+  box.scrollTop = firstRow == null ? 0 : Math.max(0, firstRow * ROW - box.clientHeight / 3);
 
   const names = { 0: 'No report', 1: 'Working', 2: 'Working (partly)', 3: 'Down', 4: 'Switched off for good' };
   cv.onmousemove = e => {
