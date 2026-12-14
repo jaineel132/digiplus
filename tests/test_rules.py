@@ -1,7 +1,8 @@
-"""Tiny hand-made checks for every rule. Run: python test_rules.py"""
-import os, tempfile
+"""Tiny hand-made checks for every rule. Run: python tests/test_rules.py"""
+import os, sys, tempfile
 from datetime import timedelta
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 import detect
 import pipeline as P
 

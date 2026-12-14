@@ -1,9 +1,9 @@
-"""Console server: the page plus a small JSON API. Usage: python server.py  ->  http://localhost:8000"""
+"""Console server: the page plus a small JSON API. Usage: python src/server.py  ->  http://localhost:8000"""
 import json, os, sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-RESULTS = os.path.join(HERE, 'out', 'results.json')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repository folder
+RESULTS = os.path.join(ROOT, 'out', 'results.json')
 HANDOVER_REF = 'NOC-2601'    # output contract: in every JSON document the API returns
 
 
@@ -23,7 +23,7 @@ ROUTES = {
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
-        super().__init__(*a, directory=os.path.join(HERE, 'web'), **kw)
+        super().__init__(*a, directory=os.path.join(ROOT, 'web'), **kw)
 
     def send_json(self, code, body):
         data = json.dumps({'handover_ref': HANDOVER_REF, **body}, separators=(',', ':')).encode()
@@ -42,7 +42,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             self.send_json(200, ROUTES[path](load()))
         except FileNotFoundError:
-            self.send_json(503, {'error': 'out/results.json not found: run python pipeline.py first'})
+            self.send_json(503, {'error': 'out/results.json not found: run python src/pipeline.py first'})
 
 
 if __name__ == '__main__':

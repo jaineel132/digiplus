@@ -1,7 +1,7 @@
 """Stream kpi_5min.csv through N worker processes and write out/results.json.
 
-Usage: python pipeline.py --workers 4               full run, saves clean state to out/state.pkl
-       python pipeline.py --late kpi_late.csv       change request: patch the saved state with late rows
+Usage: python src/pipeline.py --workers 4                 full run, saves clean state to out/state.pkl
+       python src/pipeline.py --late data/kpi_late.csv   change request: patch the saved state with late rows
 """
 import argparse, csv, json, os, pickle, time
 from datetime import datetime, timezone
@@ -16,6 +16,7 @@ LATE = 24                  # R2: a row is at most 2 h (24 intervals) late
 BATCH = 2000               # rows per message to a worker
 RATIO_VENDORS = {'CHARLIE'}  # send PRB as 0-1. Dictionary says BRAVO; the data says CHARLIE.
 MISSING, UP, PARTIAL, DOWN, DECOM = 0, 1, 2, 3, 4  # status codes per interval
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repository folder
 
 
 def idx_of(ts):
@@ -231,9 +232,9 @@ def build(meta, series, stats, maintenance):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--workers', type=int, default=4)
-    ap.add_argument('--data', default=os.path.dirname(os.path.abspath(__file__)))
-    ap.add_argument('--out', default='out/results.json')
-    ap.add_argument('--state', default='out/state.pkl', help='clean readings saved by a full run')
+    ap.add_argument('--data', default=os.path.join(ROOT, 'data'))
+    ap.add_argument('--out', default=os.path.join(ROOT, 'out', 'results.json'))
+    ap.add_argument('--state', default=os.path.join(ROOT, 'out', 'state.pkl'), help='clean readings saved by a full run')
     ap.add_argument('--late', help='change request: merge this file of >2 h late rows into the saved state')
     a = ap.parse_args()
     os.makedirs(os.path.dirname(a.state) or '.', exist_ok=True)
